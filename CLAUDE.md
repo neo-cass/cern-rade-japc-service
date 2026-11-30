@@ -1,3 +1,11 @@
+## How to work in this repository
+
+- Prefer removing code over adding it. Delete unused or unneeded code you come across in the files you touch, after checking it is unused. Add no code, layer or abstraction without a present need.
+- Keep loose coupling and high modularity: each feature in its own package, packages depending on narrow interfaces, not on each other's internals.
+- Do nothing you are not at least 95% sure about. When a request, the code or the docs leave a real doubt, ask the person who asked before acting.
+- Code comments are concise and only add what the code cannot say (why, constraints, non-obvious behaviour). Never restate in prose what the code does.
+- Delegate implementation to a less capable, cheaper agent (for example Sonnet) with a precise brief that includes these rules, then review its work yourself and fix what is wrong before reporting it done.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
