@@ -46,6 +46,7 @@ claim to be, or with more rights than RBAC gives them.
 |---|---|---|
 | SSO client id and secret | OpenShift secret `rade-services-japc-admin-sso`, read as environment variables | CERN Application Portal, then update the secret and restart |
 | MONIT tenant credentials | OpenShift secret `monit-tenant` | With MONIT support |
+| Subscriber account (`rsjapcsubs`) username and password | OpenShift secret `rade-services-japc-subscriber`, read as environment variables; the password is not logged | Change the password, update the secret and restart (see [operations.md](operations.md)) |
 | User passwords, Kerberos tickets, OAuth tokens | In transit in the `Rbac` header of the login request only; never stored or logged | n/a |
 | RBAC tokens sent with `Rbac: Token` | In transit on every request; in memory in `TokenValidationCache` (keyed by SHA-256) until they expire; never logged | Client obtains a new one |
 | RBAC master and application tokens | In memory, inside `RbacSession` | Lost on restart |

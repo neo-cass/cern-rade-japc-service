@@ -11,6 +11,14 @@
 One replica each. State is in memory ([ADR 5](adr/0005-in-memory-state-single-replica.md)): a restart logs every
 client out and closes every subscription. Clients log in again and reconnect.
 
+All three need the OpenShift secret `rade-services-japc-subscriber` in `rade-services`, or the pods do not start. It holds
+the subscriber account ([ADR 8](adr/0008-subscriptions-under-one-service-account.md)). The password is read from a file
+so it stays out of the shell history; the file must not end with a newline:
+
+```
+oc create secret generic rade-services-japc-subscriber -n rade-services --from-literal=SUBSCRIBER_USERNAME=rsjapcsubs --from-file=SUBSCRIBER_PASSWORD=<password file>
+```
+
 ## Release
 
 1. Merge to the default branch; check staging (`test_deployed` runs `EndpointTest` against it).
@@ -98,6 +106,7 @@ metrics, logs, probes and alerts: [monitoring_links.md](monitoring_links.md).
 | CERN libraries (JAPC, CMW, RBAC) | With the dependency update, and when CERN announces the end of a version | Pinned in `build.gradle.kts`. Set them together to the current PRO versions; CI refuses a release with a floating `PRO`. |
 | Images: Java base image (`Dockerfile`), CI images (`.gitlab-ci.yml`) | With the dependency update | Pinned by tag. A newer patch tag of the Java image brings security fixes: do not let it age. Move to the next Java LTS when CBNG and the CERN libraries support it. |
 | SSO client secret | When the Application Portal says it expires | Update the OpenShift secret, restart. |
+| Subscriber account password | When the account's password changes | Update `rade-services-japc-subscriber`, restart. |
 | Grafana pod-metrics token | Never with the default non-expiring token; yearly only if the expiring alternative was used | `deploy/monit/README.md`, step A4. |
 | RBAC roles | When people change | E-groups / RBAC, not this service. |
 | TLS certificate | Automatic (router) | The MONIT probe warns 30 days before expiry. |
