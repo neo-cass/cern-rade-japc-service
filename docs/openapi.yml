@@ -16,9 +16,9 @@ info:
     Examples:
     ```
     curl -X PUT -D - -H 'Rbac: Explicit <base64url(username:password)>' 'https://<host>/rbac/session'
-    curl -H 'Rbac: Cached <id>' 'https://<host>/api/v1/EXAMPLE.DEVICE/Acquisition?selector=CPS.USER.ALL'
-    curl -H 'Rbac: Cached <id>' 'https://<host>/api/v1/EXAMPLE.DEVICE/Acquisition?fields=current,voltage'
-    curl -H 'Rbac: Cached <id>' -X PUT -H 'Content-Type: application/json' -d '{"@type":"double_value","value":1.5}' 'https://<host>/api/v1/EXAMPLE.DEVICE/Setting/current'
+    curl -H 'Rbac: Cached <id>' 'https://<host>/api/v1/devices/EXAMPLE.DEVICE/Acquisition?selector=CPS.USER.ALL'
+    curl -H 'Rbac: Cached <id>' 'https://<host>/api/v1/devices/EXAMPLE.DEVICE/Acquisition?fields=current,voltage'
+    curl -H 'Rbac: Cached <id>' -X PUT -H 'Content-Type: application/json' -d '{"@type":"double_value","value":1.5}' 'https://<host>/api/v1/devices/EXAMPLE.DEVICE/Setting/current'
     ```
 
     Every request needs an RBAC login (see the `Rbac` security scheme) whose token has the service's required RBAC role.
@@ -49,7 +49,7 @@ tags:
       Admin API at `/admin/api`, used by the [admin panel](/admin). Needs the admin RBAC role, from the `Rbac` header
       or from the panel's CERN SSO login. JSON only.
 paths:
-  /{device}/{property}:
+  /devices/{device}/{property}:
     parameters:
       - $ref: '#/components/parameters/device'
       - $ref: '#/components/parameters/property'
@@ -60,8 +60,8 @@ paths:
       summary: Get a property
       description: |
         ```
-        curl -H 'Rbac: Cached <id>' 'https://<host>/api/v1/EXAMPLE.DEVICE/Acquisition'
-        curl -H 'Rbac: Cached <id>' -H 'Accept: application/labview-variant' -D - -o value.bin 'https://<host>/api/v1/EXAMPLE.DEVICE/Acquisition'
+        curl -H 'Rbac: Cached <id>' 'https://<host>/api/v1/devices/EXAMPLE.DEVICE/Acquisition'
+        curl -H 'Rbac: Cached <id>' -H 'Accept: application/labview-variant' -D - -o value.bin 'https://<host>/api/v1/devices/EXAMPLE.DEVICE/Acquisition'
         ```
       parameters:
         - $ref: '#/components/parameters/fields'
@@ -79,8 +79,8 @@ paths:
       summary: Set a property
       description: |
         ```
-        curl -H 'Rbac: Cached <id>' -X PUT -H 'Content-Type: application/json' -d '{"@type":"map_value","current":{"@type":"double_value","value":1.5}}' 'https://<host>/api/v1/EXAMPLE.DEVICE/Setting'
-        curl -H 'Rbac: Cached <id>' -X PUT -H 'Content-Type: application/labview-variant' -H 'Lv-Type-Descriptor: <descriptor>' --data-binary @value.bin 'https://<host>/api/v1/EXAMPLE.DEVICE/Setting'
+        curl -H 'Rbac: Cached <id>' -X PUT -H 'Content-Type: application/json' -d '{"@type":"map_value","current":{"@type":"double_value","value":1.5}}' 'https://<host>/api/v1/devices/EXAMPLE.DEVICE/Setting'
+        curl -H 'Rbac: Cached <id>' -X PUT -H 'Content-Type: application/labview-variant' -H 'Lv-Type-Descriptor: <descriptor>' --data-binary @value.bin 'https://<host>/api/v1/devices/EXAMPLE.DEVICE/Setting'
         ```
       parameters:
         - $ref: '#/components/parameters/LvTypeDescriptorBody'
@@ -93,7 +93,7 @@ paths:
           $ref: '#/components/responses/Error'
         5XX:
           $ref: '#/components/responses/Error'
-  /{device}/{property}/{field}:
+  /devices/{device}/{property}/{field}:
     parameters:
       - $ref: '#/components/parameters/device'
       - $ref: '#/components/parameters/property'
@@ -105,7 +105,7 @@ paths:
       summary: Get a field
       description: |
         ```
-        curl -H 'Rbac: Cached <id>' 'https://<host>/api/v1/EXAMPLE.DEVICE/Acquisition/current'
+        curl -H 'Rbac: Cached <id>' 'https://<host>/api/v1/devices/EXAMPLE.DEVICE/Acquisition/current'
         ```
       parameters:
         - $ref: '#/components/parameters/LvTypeDescriptorOptional'
@@ -122,7 +122,7 @@ paths:
       summary: Set a field
       description: |
         ```
-        curl -H 'Rbac: Cached <id>' -X PUT -H 'Content-Type: application/json' -d '{"@type":"double_value","value":1.5}' 'https://<host>/api/v1/EXAMPLE.DEVICE/Setting/current'
+        curl -H 'Rbac: Cached <id>' -X PUT -H 'Content-Type: application/json' -d '{"@type":"double_value","value":1.5}' 'https://<host>/api/v1/devices/EXAMPLE.DEVICE/Setting/current'
         ```
       parameters:
         - $ref: '#/components/parameters/LvTypeDescriptorBody'
@@ -135,7 +135,7 @@ paths:
           $ref: '#/components/responses/Error'
         5XX:
           $ref: '#/components/responses/Error'
-  /{device}:
+  /devices/{device}:
     parameters:
       - $ref: '#/components/parameters/device'
       - $ref: '#/components/parameters/selector'
@@ -147,7 +147,7 @@ paths:
       description: |
         `404` without `Lv-Type-Descriptor`. `406` if `Accept` does not allow `application/labview-variant`.
         ```
-        curl -H 'Rbac: Cached <id>' -H 'Accept: application/labview-variant' -H 'Lv-Type-Descriptor: <descriptor>' -o value.bin 'https://<host>/api/v1/EXAMPLE.DEVICE'
+        curl -H 'Rbac: Cached <id>' -H 'Accept: application/labview-variant' -H 'Lv-Type-Descriptor: <descriptor>' -o value.bin 'https://<host>/api/v1/devices/EXAMPLE.DEVICE'
         ```
       responses:
         '200':
@@ -172,7 +172,7 @@ paths:
       description: |
         `404` without `Lv-Type-Descriptor`. `415` if `Content-Type` is not `application/labview-variant`.
         ```
-        curl -H 'Rbac: Cached <id>' -X PUT -H 'Content-Type: application/labview-variant' -H 'Lv-Type-Descriptor: <descriptor>' --data-binary @value.bin 'https://<host>/api/v1/EXAMPLE.DEVICE'
+        curl -H 'Rbac: Cached <id>' -X PUT -H 'Content-Type: application/labview-variant' -H 'Lv-Type-Descriptor: <descriptor>' --data-binary @value.bin 'https://<host>/api/v1/devices/EXAMPLE.DEVICE'
         ```
       requestBody:
         required: true
@@ -745,7 +745,7 @@ components:
       example:
         status: true
         code: 5000
-        source: rade-japc GET /api/v1/EXAMPLE.DEVICE/Acquisition
+        source: rade-japc GET /api/v1/devices/EXAMPLE.DEVICE/Acquisition
         message: Device not responding
     ErrorCode:
       description: |

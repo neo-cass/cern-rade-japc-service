@@ -196,14 +196,14 @@ class EndpointTest {
 
     private static HttpResponse<String> set(String device, String property, double number, String rbac) throws Exception {
         String body = "{\"@type\":\"map_value\",\"number\":{\"@type\":\"double_value\",\"value\":" + number + "}}";
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(APP_URL + "/" + device + "/" + property))
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(APP_URL + "/devices/" + device + "/" + property))
                 .header("Content-Type", "application/json")
                 .PUT(HttpRequest.BodyPublishers.ofString(body));
         return send(request, rbac);
     }
 
     private static HttpResponse<String> get(String device, String property, String rbac) throws Exception {
-        return send(HttpRequest.newBuilder(URI.create(APP_URL + "/" + device + "/" + property)).GET(), rbac);
+        return send(HttpRequest.newBuilder(URI.create(APP_URL + "/devices/" + device + "/" + property)).GET(), rbac);
     }
 
     private static HttpResponse<String> send(HttpRequest.Builder request, String rbac) throws Exception {
@@ -233,7 +233,7 @@ class EndpointTest {
         if (rbac != null) {
             builder.header("Rbac", rbac);
         }
-        WebSocket socket = builder.buildAsync(URI.create(SUB_URL + "/" + device + "/" + property),
+        WebSocket socket = builder.buildAsync(URI.create(SUB_URL + "/devices/" + device + "/" + property),
                 new WebSocket.Listener() {
                     @Override
                     public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {

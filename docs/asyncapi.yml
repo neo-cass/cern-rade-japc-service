@@ -36,14 +36,14 @@ info:
     Examples:
     ```
     curl -X PUT -D - -H 'Rbac: Explicit <base64url(username:password)>' 'https://<host>/rbac/session'
-    wscat -s json -H 'Rbac: Cached <id>' -c 'wss://<host>/ws/v1/EXAMPLE.DEVICE/Acquisition?selector=CPS.USER.ALL'
+    wscat -s json -H 'Rbac: Cached <id>' -c 'wss://<host>/ws/v1/devices/EXAMPLE.DEVICE/Acquisition?selector=CPS.USER.ALL'
     ```
     ```python
     import asyncio, json, websockets
 
     async def main():
         headers = {"Rbac": "Cached <id>"}
-        async with websockets.connect("wss://<host>/ws/v1/EXAMPLE.DEVICE/Acquisition", subprotocols=["json"],
+        async with websockets.connect("wss://<host>/ws/v1/devices/EXAMPLE.DEVICE/Acquisition", subprotocols=["json"],
                                       additional_headers=headers) as ws:
             async for message in ws:
                 print(json.loads(message))
@@ -84,7 +84,7 @@ servers:
       - $ref: '#/components/securitySchemes/Rbac'
 channels:
   property:
-    address: /{device}/{property}
+    address: /devices/{device}/{property}
     title: Property
     parameters:
       device:
@@ -103,7 +103,7 @@ channels:
     bindings:
       $ref: '#/components/channelBindings/withFields'
   field:
-    address: /{device}/{property}/{field}
+    address: /devices/{device}/{property}/{field}
     title: Field
     parameters:
       device:
@@ -124,7 +124,7 @@ channels:
     bindings:
       $ref: '#/components/channelBindings/withoutFields'
   labviewDescriptor:
-    address: /{device}
+    address: /devices/{device}
     title: LabVIEW descriptor
     description: '`labview-variant` only. The property is the label of the cluster in `Lv-Type-Descriptor`, which is required.'
     parameters:
@@ -300,7 +300,7 @@ components:
             type: error
             status: true
             code: 5000
-            source: rade-japc GET /ws/v1/EXAMPLE.DEVICE/Acquisition
+            source: rade-japc GET /ws/v1/devices/EXAMPLE.DEVICE/Acquisition
             message: Device not responding
     labviewData:
       name: data

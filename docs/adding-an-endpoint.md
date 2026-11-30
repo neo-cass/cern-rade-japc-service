@@ -74,9 +74,10 @@ files; the running service serves them under `/docs`.
 See [ADR 6](adr/0006-api-versioning.md). Only for a change that breaks existing clients; everything else is added to
 the current version.
 
-1. Add `API_V2` and `WS_V2` to `ApiPaths`, and the new prefix to `stripWebSocketBase`.
+1. Add `API_V2` and `WS_V2` to `ApiPaths`, and the new prefixes to the WebSocket bases `stripWebSocketBase` removes.
 2. Put the new controllers in their own package and map them to `{ApiPaths.API, ApiPaths.API_V2}`. The unversioned
    prefix moves with them: remove `ApiPaths.API` from the v1 controllers, which keep `ApiPaths.API_V1`.
+   WebSocket registrations in the `*WebSocketConfigurator` classes follow the same rule with `WS`, `WS_V1` and `WS_V2`.
 3. Keep v1 working and tested for as long as a client uses it. The request log (user and target path of every request) shows who still does.
 4. Give the new version its own specification file; do not edit the v1 files except to mark them superseded.
 

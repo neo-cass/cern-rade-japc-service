@@ -81,7 +81,7 @@ class RbacHeaderFilterTest {
 
     @Test
     void loginSchemeIsRejectedOutsideTheLoginRequest() throws Exception {
-        for (String[] call : new String[][]{{"GET", "/api/v1/DEV/PROP"}, {"PUT", "/api/v1/DEV/PROP"}, {"GET", "/ws/v1/DEV/PROP"},
+        for (String[] call : new String[][]{{"GET", "/api/v1/devices/DEV/PROP"}, {"PUT", "/api/v1/devices/DEV/PROP"}, {"GET", "/ws/v1/devices/DEV/PROP"},
                 {"GET", "/admin/api/info"}, {"GET", "/rbac/session"}, {"DELETE", "/rbac/session"}}) {
             StubResponse response = filter(call[0], call[1], "Explicit abc");
             assertEquals(401, response.status, call[0] + " " + call[1]);
@@ -111,7 +111,7 @@ class RbacHeaderFilterTest {
     @Test
     void cachedSessionAuthenticatesEverywhereAndIsNotReleased() throws Exception {
         RbacSession session = registry.register(sessions.fromToken(LoginType.EXPLICIT, RbaToken.EMPTY_TOKEN, ClientContext.UNKNOWN));
-        for (String[] call : new String[][]{{"GET", "/api/v1/DEV/PROP"}, {"PUT", "/rbac/session"}, {"GET", "/admin/api/info"}}) {
+        for (String[] call : new String[][]{{"GET", "/api/v1/devices/DEV/PROP"}, {"PUT", "/rbac/session"}, {"GET", "/admin/api/info"}}) {
             seenByChain.set(null);
             assertEquals(200, filter(call[0], call[1], "Cached " + session.id()).status);
             assertSame(session, seenByChain.get());
@@ -121,7 +121,7 @@ class RbacHeaderFilterTest {
 
     @Test
     void tokenAuthenticatesEveryRequestWithoutRegistering() throws Exception {
-        for (String[] call : new String[][]{{"GET", "/api/v1/DEV/PROP"}, {"GET", "/ws/v1/DEV/PROP"}, {"GET", "/rbac/session"},
+        for (String[] call : new String[][]{{"GET", "/api/v1/devices/DEV/PROP"}, {"GET", "/ws/v1/devices/DEV/PROP"}, {"GET", "/rbac/session"},
                 {"PUT", "/rbac/session"}}) {
             seenByChain.set(null);
             assertEquals(200, filter(call[0], call[1], "Token abc").status, call[0] + " " + call[1]);
@@ -137,26 +137,26 @@ class RbacHeaderFilterTest {
                 new RateLimiter(new RateLimitProperties(50, 100, 200, Map.of(), 2)));
         for (int i = 0; i < 2; i++) {
             StubResponse response = new StubResponse();
-            tokenFilter.doFilterInternal(request("GET", "/api/v1/DEV/PROP", "Token x", "10.0.0.1"), response.proxy(), chain);
+            tokenFilter.doFilterInternal(request("GET", "/api/v1/devices/DEV/PROP", "Token x", "10.0.0.1"), response.proxy(), chain);
             assertEquals(401, response.status);
         }
         StubResponse blocked = new StubResponse();
-        tokenFilter.doFilterInternal(request("GET", "/api/v1/DEV/PROP", "Token x", "10.0.0.1"), blocked.proxy(), chain);
+        tokenFilter.doFilterInternal(request("GET", "/api/v1/devices/DEV/PROP", "Token x", "10.0.0.1"), blocked.proxy(), chain);
         assertEquals(429, blocked.status);
         assertNull(seenByChain.get());
     }
 
     @Test
     void unknownCachedIdAndSchemeAreRejected() throws Exception {
-        assertEquals(401, filter("GET", "/api/v1/DEV/PROP", "Cached 00000000-0000-0000-0000-000000000000").status);
+        assertEquals(401, filter("GET", "/api/v1/devices/DEV/PROP", "Cached 00000000-0000-0000-0000-000000000000").status);
         assertEquals(401, filter("PUT", "/rbac/session", "Unknown abc").status);
-        assertEquals(401, filter("GET", "/api/v1/DEV/PROP", "Explicit").status);
+        assertEquals(401, filter("GET", "/api/v1/devices/DEV/PROP", "Explicit").status);
         assertNull(seenByChain.get());
     }
 
     @Test
     void requestsWithoutTheHeaderPassThroughUnauthenticated() throws Exception {
-        StubResponse response = filter("GET", "/api/v1/DEV/PROP", null);
+        StubResponse response = filter("GET", "/api/v1/devices/DEV/PROP", null);
         assertEquals(200, response.status);
         assertNull(seenByChain.get());
         assertNull(SecurityContextHolder.getContext().getAuthentication());
@@ -180,7 +180,7 @@ class RbacHeaderFilterTest {
     @Test
     void requestsThatAreNotFailedLoginsDoNotBlockTheAddress() throws Exception {
         for (int i = 0; i < 5; i++) {
-            assertEquals(401, filter("GET", "/api/v1/DEV/PROP", "Bad x").status);
+            assertEquals(401, filter("GET", "/api/v1/devices/DEV/PROP", "Bad x").status);
             assertEquals(401, filter("PUT", "/rbac/session", "Unknown abc").status);
             assertEquals(401, filter("PUT", "/rbac/session", "Cached 00000000-0000-0000-0000-000000000000").status);
         }

@@ -45,7 +45,7 @@ public class SubscriptionWebSocketConfigurator implements WebSocketConfigurer {
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
         //We intercept the HTTP handshake, so we can initialise the SubscriptionService
         //with the client's RBAC session and return the type descriptor as required.
-        registry.addHandler(subscriptionManager(), ApiPaths.WS + "/**")
+        registry.addHandler(subscriptionManager(), ApiPaths.WS + ApiPaths.DEVICES + "/**", ApiPaths.WS_V1 + ApiPaths.DEVICES + "/**")
                 .addInterceptors(new SubscriptionHandshakeInterceptor(requestMetrics, rateLimiter, subscriptionManager(), clock, properties, parameters));
     }
 

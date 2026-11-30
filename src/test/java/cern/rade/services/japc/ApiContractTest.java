@@ -76,7 +76,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * stub login, called through the real security chains like a client would.
  */
 class ApiContractTest {
-    private static final String DATA = "/api/v1/DEV/Prop";
+    private static final String DATA = "/api/v1/devices/DEV/Prop";
     private static final String LOGIN_HINT = "PUT /rbac/session";
     private static final String LABVIEW = LabVIEWFormat.MEDIA_TYPE;
     private static final String SET_JSON = "{\"@type\":\"map_value\",\"number\":{\"@type\":\"double_value\",\"value\":2.5}}";
@@ -447,7 +447,7 @@ class ApiContractTest {
         assertLoginRequired(put(DATA).json(SET_JSON));
         assertLoginRequired(get("/rbac/session"));
         assertLoginRequired(get("/admin/api/info"));
-        assertEquals(401, handshakeStatus("/ws/v1/DEV/Prop", null, "json"));
+        assertEquals(401, handshakeStatus("/ws/v1/devices/DEV/Prop", null, "json"));
     }
 
     @Test
@@ -474,7 +474,7 @@ class ApiContractTest {
         assertLoginRequired(get("/rbac/session").rbac(login));
         assertLoginRequired(delete("/rbac/session").rbac(login));
         assertLoginRequired(get("/admin/api/info").rbac(login));
-        assertEquals(401, handshakeStatus("/ws/v1/DEV/Prop", login, "json"));
+        assertEquals(401, handshakeStatus("/ws/v1/devices/DEV/Prop", login, "json"));
     }
 
     @Test
@@ -482,7 +482,7 @@ class ApiContractTest {
         Call call = get(DATA).rbac(cached("other1", "OTHER"));
         JsonObject error = assertError(403, 5002, call);
         assertEquals("RBAC role USER required", error.get("message").getAsString());
-        assertEquals(403, handshakeStatus("/ws/v1/DEV/Prop", cached("other2", "OTHER"), "json"));
+        assertEquals(403, handshakeStatus("/ws/v1/devices/DEV/Prop", cached("other2", "OTHER"), "json"));
     }
 
     @Test
@@ -549,7 +549,7 @@ class ApiContractTest {
     @Test
     void getReturnsTheValueWithItsStamps() throws Exception {
         String rbac = user("reader1");
-        for (String path : new String[]{DATA, "/api/DEV/Prop"}) {
+        for (String path : new String[]{DATA, "/api/devices/DEV/Prop"}) {
             HttpResponse<byte[]> response = get(path).rbac(rbac).send();
             assertStatus(200, response);
             assertTrue(header(response, "Content-Type").startsWith("application/json"), header(response, "Content-Type"));
@@ -585,7 +585,7 @@ class ApiContractTest {
 
     @Test
     void setWritesTheValueToTheDevice() throws Exception {
-        HttpResponse<byte[]> response = put("/api/v1/DEV2/Prop").rbac(user("writer1")).json(SET_JSON).send();
+        HttpResponse<byte[]> response = put("/api/v1/devices/DEV2/Prop").rbac(user("writer1")).json(SET_JSON).send();
         assertStatus(200, response);
         assertEquals(0, response.body().length);
         assertSetNumber("DEV2/Prop", 2.5);
@@ -594,26 +594,26 @@ class ApiContractTest {
     @Test
     void setRefusesMalformedOrUnsupportedBodies() throws Exception {
         String rbac = user("writer2");
-        assertError(400, 5001, put("/api/v1/DEV2/Prop").rbac(rbac).json("{not json"));
-        assertError(415, 5003, put("/api/v1/DEV2/Prop").rbac(rbac).body("text/plain", "hello".getBytes(StandardCharsets.UTF_8)));
+        assertError(400, 5001, put("/api/v1/devices/DEV2/Prop").rbac(rbac).json("{not json"));
+        assertError(415, 5003, put("/api/v1/devices/DEV2/Prop").rbac(rbac).body("text/plain", "hello".getBytes(StandardCharsets.UTF_8)));
     }
 
     @Test
     void deviceOnlyRoutesNeedALabViewDescriptor() throws Exception {
         String rbac = user("device1");
         String descriptor = descriptorOf("Prop", "number");
-        assertError(404, 5003, get("/api/v1/DEV").rbac(rbac));
-        assertStatus(406, get("/api/v1/DEV").rbac(rbac).descriptor(descriptor).accept("application/json").send());
-        assertStatus(415, put("/api/v1/DEV").rbac(rbac).descriptor(descriptor).json(SET_JSON).send());
+        assertError(404, 5003, get("/api/v1/devices/DEV").rbac(rbac));
+        assertStatus(406, get("/api/v1/devices/DEV").rbac(rbac).descriptor(descriptor).accept("application/json").send());
+        assertStatus(415, put("/api/v1/devices/DEV").rbac(rbac).descriptor(descriptor).json(SET_JSON).send());
     }
 
     @Test
     void setInLabViewFormatTakesThePropertyFromThePathOrTheDescriptor() throws Exception {
         String rbac = user("writer3");
         String descriptor = descriptorOf("Prop", "number");
-        assertStatus(200, put("/api/v1/LV1/Prop").rbac(rbac).descriptor(descriptor).body(LABVIEW, doubleBytes(3.5)).send());
+        assertStatus(200, put("/api/v1/devices/LV1/Prop").rbac(rbac).descriptor(descriptor).body(LABVIEW, doubleBytes(3.5)).send());
         assertSetNumber("LV1/Prop", 3.5);
-        assertStatus(200, put("/api/v1/LV2").rbac(rbac).descriptor(descriptor).body(LABVIEW, doubleBytes(4.5)).send());
+        assertStatus(200, put("/api/v1/devices/LV2").rbac(rbac).descriptor(descriptor).body(LABVIEW, doubleBytes(4.5)).send());
         assertSetNumber("LV2/Prop", 4.5);
     }
 
@@ -621,23 +621,23 @@ class ApiContractTest {
     void setInLabViewFormatRefusesBadDescriptors() throws Exception {
         String rbac = user("writer4");
         String invalid = Base64.getUrlEncoder().encodeToString(new byte[]{0, 6, 0, 0x50, (byte) 0xFF, (byte) 0xFF});
-        assertStatus(400, put("/api/v1/LV3/Prop").rbac(rbac).descriptor(invalid).body(LABVIEW, doubleBytes(1)).send());
-        assertStatus(400, put("/api/v1/LV3/Prop").rbac(rbac).descriptor(descriptorOf("Other", "number")).body(LABVIEW, doubleBytes(1)).send());
+        assertStatus(400, put("/api/v1/devices/LV3/Prop").rbac(rbac).descriptor(invalid).body(LABVIEW, doubleBytes(1)).send());
+        assertStatus(400, put("/api/v1/devices/LV3/Prop").rbac(rbac).descriptor(descriptorOf("Other", "number")).body(LABVIEW, doubleBytes(1)).send());
         assertNull(setOn("LV3/Prop"));
     }
 
     @Test
     void invalidNamesAreABadRequest() throws Exception {
-        assertError(400, 5003, get("/api/v1/DEV/Prop%23x").rbac(user("names1")));
+        assertError(400, 5003, get("/api/v1/devices/DEV/Prop%23x").rbac(user("names1")));
     }
 
     @Test
     void deviceErrorsAreBadGatewayAndInternalErrorsAreHidden() throws Exception {
         String rbac = user("errors1");
-        JsonObject error = assertError(502, 5000, get("/api/v1/MISSING/Prop").rbac(rbac));
+        JsonObject error = assertError(502, 5000, get("/api/v1/devices/MISSING/Prop").rbac(rbac));
         assertTrue(error.get("message").getAsString().contains("no such device"), error.toString());
 
-        Call boom = get("/api/v1/BOOM/Prop").rbac(rbac);
+        Call boom = get("/api/v1/devices/BOOM/Prop").rbac(rbac);
         HttpResponse<byte[]> response = boom.send();
         error = assertError(500, 5004, boom, response);
         assertEquals("Internal error", error.get("message").getAsString());
@@ -648,13 +648,13 @@ class ApiContractTest {
     void tooLargeBodiesAreRefused() throws Exception {
         byte[] body = new byte[1025];
         Arrays.fill(body, (byte) ' ');
-        assertError(413, 5003, put("/api/v1/DEV2/Big").rbac(user("big1")).body("application/json", body));
+        assertError(413, 5003, put("/api/v1/devices/DEV2/Big").rbac(user("big1")).body("application/json", body));
 
         byte[] exact = new byte[1024];
         Arrays.fill(exact, (byte) ' ');
         byte[] json = SET_JSON.getBytes(StandardCharsets.UTF_8);
         System.arraycopy(json, 0, exact, 0, json.length);
-        assertStatus(200, put("/api/v1/DEV2/Prop").rbac(user("big1")).body("application/json", exact).send());
+        assertStatus(200, put("/api/v1/devices/DEV2/Prop").rbac(user("big1")).body("application/json", exact).send());
     }
 
     @Test
@@ -707,7 +707,7 @@ class ApiContractTest {
     @Test
     void subscriptionSendsTheValueAndStopsWhenTheClientCloses() throws Exception {
         int stopsBefore = Stubs.STOPS.computeIfAbsent("DEV/Prop", key -> new AtomicInteger()).get();
-        assertFirstFrameIsData("/ws/v1/DEV/Prop", user("subscriber1"));
+        assertFirstFrameIsData("/ws/v1/devices/DEV/Prop", user("subscriber1"));
         await("the subscription to stop", () -> Stubs.STOPS.get("DEV/Prop").get() > stopsBefore);
     }
 
@@ -738,22 +738,29 @@ class ApiContractTest {
     @Test
     void unversionedUrlsServeTheLatestVersionAndUnknownVersionsAreNotFound() throws Exception {
         String rbac = user("versions1");
-        HttpResponse<byte[]> latest = get("/api/DEV/Prop").rbac(rbac).send();
+        HttpResponse<byte[]> latest = get("/api/devices/DEV/Prop").rbac(rbac).send();
         HttpResponse<byte[]> v1 = get(DATA).rbac(rbac).send();
         assertStatus(200, latest);
         assertStatus(200, v1);
         assertEquals(text(v1), text(latest));
-        assertFirstFrameIsData("/ws/DEV/Prop", rbac);
+        assertFirstFrameIsData("/ws/devices/DEV/Prop", rbac);
 
-        assertError(404, 5003, get("/api/v2/DEV/Prop").rbac(rbac));
-        assertEquals(404, handshakeStatus("/ws/v2/DEV/Prop", rbac, "json"));
+        assertError(404, 5003, get("/api/v2/devices/DEV/Prop").rbac(rbac));
+        assertEquals(404, handshakeStatus("/ws/v2/devices/DEV/Prop", rbac, "json"));
+    }
+
+    @Test
+    void deviceRoutesWithoutTheDevicesSegmentAreNotFound() throws Exception {
+        String rbac = user("moved1");
+        assertError(404, 5003, get("/api/v1/DEV/Prop").rbac(rbac));
+        assertEquals(404, handshakeStatus("/ws/v1/DEV/Prop", rbac, "json"));
     }
 
     @Test
     void refusedHandshakesReportWhy() throws Exception {
         String rbac = user("subscriber2");
-        assertEquals(400, handshakeStatus("/ws/v1/DEV/Prop", rbac, "xml"));
-        assertEquals(404, handshakeStatus("/ws/v1/DEV", rbac, "json"));
-        assertEquals(502, handshakeStatus("/ws/v1/MISSING/Prop", rbac, "json"));
+        assertEquals(400, handshakeStatus("/ws/v1/devices/DEV/Prop", rbac, "xml"));
+        assertEquals(404, handshakeStatus("/ws/v1/devices/DEV", rbac, "json"));
+        assertEquals(502, handshakeStatus("/ws/v1/devices/MISSING/Prop", rbac, "json"));
     }
 }

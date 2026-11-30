@@ -25,7 +25,7 @@ def load_rbac_header(env_path):
 
 def rest(base, path, rbac, method="GET", body=None):
     data = json.dumps(body).encode() if body is not None else None
-    request = urllib.request.Request(base + "/api/v1/" + path, data=data, method=method)
+    request = urllib.request.Request(base + "/api/v1/devices/" + path, data=data, method=method)
     if data is not None:
         request.add_header("Content-Type", "application/json")
     if rbac:
@@ -53,7 +53,7 @@ def field_value(frame, field):
 def subscribe(ws_base, path, rbac):
     header = [f"Rbac: {rbac}"] if rbac else []
     try:
-        ws = websocket.create_connection(ws_base + "/ws/v1/" + path, header=header, subprotocols=["json"], timeout=30)
+        ws = websocket.create_connection(ws_base + "/ws/v1/devices/" + path, header=header, subprotocols=["json"], timeout=30)
     except websocket.WebSocketBadStatusException as e:
         return None, e.status_code, describe_rejection(e)
     return ws, 101, None
