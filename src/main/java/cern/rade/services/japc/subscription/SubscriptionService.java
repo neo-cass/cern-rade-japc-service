@@ -42,7 +42,7 @@ public class SubscriptionService implements ParameterValueListener {
         this.firstUpdateTimeout = properties.firstUpdateTimeout().toMillis();
     }
 
-    public void init() throws ParameterRuntimeException, ParameterException {
+    public void init() {
         this.parameter = parameters.newParameter(parameterName);
         this.selector = SelectorFactory.newSelector(selectorName);
         this.sh = parameter.createSubscription(selector, this);
@@ -64,7 +64,7 @@ public class SubscriptionService implements ParameterValueListener {
 
     @Override
     public void exceptionOccured(String parameterName, String description, ParameterException exception) {
-        logger.debug("JAPC subscription to {} reported {}: {}", parameterName, description, exception.getMessage());
+        logger.debug("JAPC subscription to {} reported {}: {}", parameterName, description, exception.getOriginalMessage());
         enqueue(new Update(null, exception));
     }
 
@@ -106,9 +106,9 @@ public class SubscriptionService implements ParameterValueListener {
         subscribe();
         try {
             if (!awaitUpdate(firstUpdateTimeout)) {
-                throw new ParameterException("No first update from " + parameterName + " within " + firstUpdateTimeout + " ms", new TimeoutException());
+                throw new ParameterException(parameterName, "No first update from " + parameterName + " within " + firstUpdateTimeout + " ms", new TimeoutException());
             }
-        } catch (ParameterException | RuntimeException e) {
+        } catch (RuntimeException e) {
             stopSubscription();
             throw e;
         }

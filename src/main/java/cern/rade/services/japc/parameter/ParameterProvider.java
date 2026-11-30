@@ -20,6 +20,6 @@ public interface ParameterProvider {
      * @return a provider that creates the parameters with the JAPC parameter factory
      */
     static ParameterProvider japc() {
-        return name -> ParameterFactory.newInstance().newParameter(name);
+        return name -> ParameterFactory.get().newParameter(name);
     }
 }

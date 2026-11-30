@@ -108,7 +108,7 @@ class ApiContractTest {
         public ParameterProvider stubParameters() {
             return name -> {
                 if (name.startsWith("MISSING/")) {
-                    throw new ParameterException("no such device");
+                    throw new ParameterException(name, "no such device");
                 }
                 if (name.startsWith("BOOM/")) {
                     throw new IllegalStateException("secret internals");

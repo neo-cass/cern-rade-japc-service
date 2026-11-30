@@ -9,31 +9,47 @@ plugins {
 }
 
 repositories {
+    // temporary until released to the CERN repo
+    mavenLocal()
     mavenCentral()
+    // CERN LS3 baseline (Java 21, Spring 7) snapshots
+    maven { url = uri("https://acc-repo-prod.cern.ch/repository/baseline") }
 }
 
-extra["junit-jupiter.version"] = "5.11.0"
+extra["junit-jupiter.version"] = "6.1.3"
+// BE-CSS LS3 baseline versions of third-party libraries (override the Spring Boot 4.1.2 BOM defaults)
+extra["spring-framework.version"] = "7.0.8"
+extra["spring-security.version"] = "7.1.0"
+extra["jackson-bom.version"] = "3.2.2"
+extra["jackson-2-bom.version"] = "2.22.0"
+extra["slf4j.version"] = "2.0.18"
+extra["log4j2.version"] = "2.25.4"
+extra["jakarta-servlet.version"] = "6.1.0"
+extra["gson.version"] = "2.13.2"
+extra["commons-lang3.version"] = "3.20.0"
 
 val springBootVersion =org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES.substringAfterLast(':')
 
 dependencies {
-    // CERN dependencies are pinned for reproducible builds: update them deliberately, together, to the current PRO versions listed by CBNG.
-    implementation ("cern.japc:japc:8.2.1")
-    implementation ("cern.japc:japc-ext-cmwrda3:8.2.1")
-    implementation ("cern.japc:japc-value:8.2.1")
-    implementation ("cern.japc:japc-ext-remote:8.2.2")
-    implementation ("cern.accsoft.security:rbac-client:10.11.1")
-    implementation ("cern.accsoft.security:rbac-common:10.11.1")
-    implementation ("cern.accsoft.security:rbac-util:10.11.1")
-    implementation ("cern.cmw:cmw-data:10.11.2")
-    implementation ("cern.cmw:cmw-rda3:10.11.2")
+    // CERN dependencies: LS3 baseline -SNAPSHOTs (acc-repo-prod baseline repository); pin the released versions once the baseline is released.
+    implementation ("cern.japc:japc:9.0.1-SNAPSHOT")
+    implementation ("cern.japc:japc-ext-cmwrda3:9.0.1-SNAPSHOT")
+    implementation ("cern.japc:japc-value:9.0.1-SNAPSHOT")
+    implementation ("cern.japc:japc-ext-remote:9.0.1-SNAPSHOT")
+    // InCA virtual devices (CCDB creatorClass cern.japc.ext.inca.IncaExtParameterCreator, e.g. server inca_ps)
+    implementation ("cern.japc:japc-ext-inca:17.0.0-SNAPSHOT")
+    implementation ("cern.accsoft.security:rbac-client:11.0.0-SNAPSHOT")
+    implementation ("cern.accsoft.security:rbac-common:11.0.0-SNAPSHOT")
+    implementation ("cern.accsoft.security:rbac-util:11.0.0-SNAPSHOT")
+    implementation ("cern.cmw:cmw-data:11.0.0-SNAPSHOT")
+    implementation ("cern.cmw:cmw-rda3:11.0.0-SNAPSHOT")
 
-    implementation ("cern.rade.services:codec:1.0.1")
-    implementation ("cern.rade.services:common:1.0.0")
+    implementation ("cern.rade.services:codec:2.0.0-SNAPSHOT")
+    implementation ("cern.rade.services:common:2.0.0-SNAPSHOT")
 
     //necessary for log4j2 yaml config file to work
 
-    implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml")
+    implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.22.0")
 
     //log4j2 from springboot
     implementation("org.springframework.boot:spring-boot-starter-log4j2:$springBootVersion")
@@ -68,8 +84,8 @@ dependencies {
     providedRuntime("org.springframework.boot:spring-boot-starter-tomcat-runtime:$springBootVersion")
 
     testImplementation("org.junit.jupiter:junit-jupiter")
-    testImplementation ("com.google.code.gson:gson:2.10.1")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation ("com.google.code.gson:gson:2.13.2")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3")
 }
 
 tasks.test {

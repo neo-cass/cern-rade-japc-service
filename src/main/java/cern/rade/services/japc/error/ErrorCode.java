@@ -5,12 +5,11 @@ import cern.cmw.rda3.common.exception.InvalidRequestException;
 import cern.cmw.rda3.common.exception.NameServiceException;
 import cern.cmw.rda3.common.exception.SecurityException;
 import cern.cmw.rda3.common.exception.TimeoutException;
-import cern.japc.core.AuthorizationExpiredException;
 import cern.japc.core.ParameterException;
-import cern.japc.core.transaction.BadSettingValueException;
 import cern.rade.services.codec.CodecException;
 import cern.rade.services.japc.ratelimit.RateLimitedException;
 import cern.rbac.client.authentication.AuthenticationException;
+import cern.rbac.common.authorization.AuthorizationException;
 import cern.rbac.common.TokenFormatException;
 import io.micrometer.core.instrument.Metrics;
 import org.springframework.http.HttpStatus;
@@ -73,7 +72,7 @@ public enum ErrorCode {
             return BAD_REQUEST;
         }
         if (e instanceof TokenFormatException || e instanceof AuthenticationException
-                || causedBy(e, AuthorizationExpiredException.class) || causedBy(e, SecurityException.class)) {
+                || causedBy(e, AuthorizationException.class) || causedBy(e, SecurityException.class)) {
             return RBAC_ERROR;
         }
         if (e instanceof ParameterException) {
@@ -101,16 +100,16 @@ public enum ErrorCode {
         if (e instanceof ErrorResponse errorResponse) {
             return errorResponse.getStatusCode();
         }
-        if (e instanceof TokenFormatException || e instanceof AuthenticationException || causedBy(e, AuthorizationExpiredException.class)) {
+        if (e instanceof TokenFormatException || e instanceof AuthenticationException) {
             return HttpStatus.UNAUTHORIZED;
         }
-        if (causedBy(e, SecurityException.class)) {
+        if (causedBy(e, SecurityException.class) || causedBy(e, AuthorizationException.class)) {
             return HttpStatus.FORBIDDEN;
         }
         if (causedBy(e, NameServiceException.class)) {
             return HttpStatus.NOT_FOUND;
         }
-        if (causedBy(e, InvalidArgumentException.class) || causedBy(e, InvalidRequestException.class) || causedBy(e, BadSettingValueException.class)) {
+        if (causedBy(e, InvalidArgumentException.class) || causedBy(e, InvalidRequestException.class)) {
             return HttpStatus.BAD_REQUEST;
         }
         if (causedBy(e, TimeoutException.class) || causedBy(e, java.util.concurrent.TimeoutException.class)) {
@@ -141,6 +140,10 @@ public enum ErrorCode {
         }
         if (e instanceof ErrorResponse errorResponse && errorResponse.getBody().getDetail() != null) {
             return errorResponse.getBody().getDetail();
+        }
+        if (e instanceof ParameterException parameterException) {
+            // JAPC 9 appends " (parameterName)" to getMessage(); the parameter is reported separately as the origin.
+            return Objects.toString(parameterException.getOriginalMessage(), e.getClass().getSimpleName());
         }
         return Objects.toString(e.getMessage(), e.getClass().getSimpleName());
     }

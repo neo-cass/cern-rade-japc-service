@@ -165,7 +165,7 @@ public class RbacSession {
     }
 
     public Set<String> roles() {
-        return Arrays.stream(token.getUser().getRoles()).map(Role::getName).collect(Collectors.toUnmodifiableSet());
+        return Arrays.stream(token.getUser().roles()).map(Role::name).collect(Collectors.toUnmodifiableSet());
     }
 
     public String location() {
@@ -181,14 +181,14 @@ public class RbacSession {
     }
 
     public Instant tokenExpiry() {
-        return token.getEndTime().toInstant();
+        return token.getExpirationTime();
     }
 
     /**
      * When the session can no longer be used: the end of the master token, or of the token itself if it cannot be renewed.
      */
     public Instant sessionExpiry() {
-        return master == null ? tokenExpiry() : master.getEndTime();
+        return master == null ? tokenExpiry() : master.getExpirationTime();
     }
 
     private boolean renewable() {

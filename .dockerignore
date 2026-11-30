@@ -4,5 +4,6 @@ application-build
 .idea
 logs
 .gradle
+*.env
 
 

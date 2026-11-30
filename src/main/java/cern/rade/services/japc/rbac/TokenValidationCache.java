@@ -33,7 +33,7 @@ public class TokenValidationCache {
     private final Logger logger = LoggerFactory.getLogger(TokenValidationCache.class);
 
     public TokenValidationCache(RbacGateway gateway, RbacProperties properties, Clock clock) {
-        this(gateway::validate, token -> token.getEndTime().toInstant(), properties.tokenCacheMaxEntries(), clock);
+        this(gateway::validate, token -> token.getExpirationTime(), properties.tokenCacheMaxEntries(), clock);
     }
 
     TokenValidationCache(Function<byte[], RbaToken> validator, Function<RbaToken, Instant> endTime, int maxEntries,

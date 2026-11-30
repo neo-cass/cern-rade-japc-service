@@ -19,7 +19,7 @@ public class LocalRbacTokenSupport implements RbacTokenSupport {
         Stream<String> location = token.getLocation() == null
                 ? Stream.empty()
                 : Stream.of(LOCATION_PREFIX + token.getLocation().getName());
-        Stream<String> roles = Arrays.stream(token.getUser().getRoles()).map(Role::getName).map(RbacTokenSupport::roleAuthority);
+        Stream<String> roles = Arrays.stream(token.getUser().roles()).map(Role::name).map(RbacTokenSupport::roleAuthority);
         return Stream.concat(location, roles).<GrantedAuthority>map(SimpleGrantedAuthority::new).toList();
     }
 }

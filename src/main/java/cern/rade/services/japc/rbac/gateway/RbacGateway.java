@@ -45,7 +45,7 @@ public class RbacGateway {
      * {@code KerberosMasterLoginModule}.
      */
     public MasterToken kerberosMaster(byte[] serviceTicket, Duration lifetime) {
-        AuthenticationRequestBuilder builder = AuthenticationRequestBuilder.newInstance()
+        AuthenticationRequestBuilder builder = AuthenticationRequestBuilder.create()
                 .setTokenType(TokenType.MASTER)
                 .setLifetime(minutes(lifetime))
                 .setKerberosTicket(Base64.getEncoder().encode(serviceTicket));
@@ -67,7 +67,7 @@ public class RbacGateway {
      */
     public RbaToken validate(byte[] encodedToken) {
         try {
-            return RbaToken.parseAndValidate(ByteBuffer.wrap(encodedToken), configuration.getRuntimeConfiguration());
+            return RbaToken.parseAndValidate(ByteBuffer.wrap(encodedToken), configuration.getRuntimeConfiguration().getEnvironment());
         } catch (TokenFormatException e) {
             throw new AuthenticationException("Invalid RBAC token: " + e.getMessage(), e);
         }
@@ -77,7 +77,7 @@ public class RbacGateway {
      * Exchanges a CERN SSO access token for one whose audience is the RBAC server of this environment.
      */
     public String exchangeForRbac(String clientId, String clientSecret, String userAccessToken) {
-        return OAuth2ExchangeClient.getInstance().exchange(clientId, clientSecret, userAccessToken).getAccessToken();
+        return OAuth2ExchangeClient.create(configuration.getRuntimeConfiguration()).exchange(clientId, clientSecret, userAccessToken).getAccessToken();
     }
 
     public String environment() {
