@@ -18,7 +18,8 @@ import java.util.stream.Collectors;
 /**
  * An authenticated RBAC client of this service. It holds the application token used for JAPC calls and, when this
  * service performed the login, the master token used to renew it. Tokens the client presents itself were issued to
- * its machine, so RBAC refuses to renew them here: they are used until they expire.
+ * its machine, so RBAC refuses to renew them here: they are used until they expire. A session with a
+ * {@link MasterLogin} gets a new master token when the old one expires; others end with it.
  */
 public class RbacSession {
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -26,12 +27,13 @@ public class RbacSession {
     private final String id = UUID.randomUUID().toString();
     private final String handle = randomHandle();
     private final LoginType loginType;
-    private final MasterToken master;
+    private final MasterLogin masterLogin;
     private final TokenRenewer renewer;
     private final Authorizer authorizer;
     private final ClientContext client;
     private final Clock clock;
     private final Instant created;
+    private volatile MasterToken master;
     private volatile RbaToken token;
     private volatile Instant lastUsed;
     private volatile boolean revoked;
@@ -43,6 +45,14 @@ public class RbacSession {
     @FunctionalInterface
     public interface TokenRenewer {
         RbaToken renew(MasterToken master);
+    }
+
+    /**
+     * Logs in again to obtain a new master token.
+     */
+    @FunctionalInterface
+    public interface MasterLogin {
+        MasterToken login();
     }
 
     /**
@@ -63,11 +73,12 @@ public class RbacSession {
         void run() throws E;
     }
 
-    RbacSession(LoginType loginType, RbaToken token, MasterToken master, TokenRenewer renewer, Authorizer authorizer,
-                ClientContext client, Clock clock) {
+    RbacSession(LoginType loginType, RbaToken token, MasterToken master, MasterLogin masterLogin,
+                TokenRenewer renewer, Authorizer authorizer, ClientContext client, Clock clock) {
         this.loginType = loginType;
         this.token = token;
         this.master = master;
+        this.masterLogin = masterLogin;
         this.renewer = renewer;
         this.authorizer = authorizer;
         this.client = client;
@@ -101,6 +112,7 @@ public class RbacSession {
 
     /**
      * Returns a valid application token, renewing it from the master token when it has expired.
+     * If the master token has expired too, a session with a {@link MasterLogin} logs in again first.
      *
      * @throws AuthenticationException if the session can no longer be renewed
      */
@@ -114,6 +126,9 @@ public class RbacSession {
         }
         if (!renewable()) {
             throw new AuthenticationException("RBAC session has expired. Please log in again");
+        }
+        if (masterLogin != null && !master.isValid()) {
+            master = masterLogin.login();
         }
         token = renewer.renew(master);
         return token;
@@ -210,7 +225,7 @@ public class RbacSession {
     }
 
     private boolean renewable() {
-        return master != null && master.isValid();
+        return masterLogin != null || master != null && master.isValid();
     }
 
     private static String randomHandle() {

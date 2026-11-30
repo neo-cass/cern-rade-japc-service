@@ -112,7 +112,7 @@ class RbacSessionRegistryTest {
      * A session for a user without a real signed token, which tests cannot create.
      */
     private static RbacSession sessionOf(String user, Clock clock) {
-        return new RbacSession(LoginType.EXPLICIT, RbaToken.EMPTY_TOKEN, null, null, null, ClientContext.UNKNOWN, clock) {
+        return new RbacSession(LoginType.EXPLICIT, RbaToken.EMPTY_TOKEN, null, null, null, null, ClientContext.UNKNOWN, clock) {
             @Override
             public String user() {
                 return user;

@@ -28,4 +28,6 @@ subscribed to.
 
 - Protected devices need a `monitor` rule for the subscriber role; without it the subscription fails with an RBAC error.
 - A removed role is noticed at the next token renewal, at most one token lifetime later.
-- The account's master token is requested for the RBAC maximum, 365 days: a pod that runs longer must be restarted.
+- The account's master token is requested for the RBAC maximum, 365 days. When it expires the session logs in again with
+  the account's password, so a long-running pod needs no restart. It stops working only if the password changes and the
+  secret is not updated.

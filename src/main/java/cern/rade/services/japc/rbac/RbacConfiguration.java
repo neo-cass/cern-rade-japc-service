@@ -73,15 +73,17 @@ public class RbacConfiguration {
 
     /**
      * The session of the subscriber account, renewed like any session; null when no account is configured. Its master
-     * token is requested for the RBAC maximum, not {@code session-lifetime}, which is meant for users.
+     * token is requested for the RBAC maximum, not {@code session-lifetime}, which is meant for users, and replaced by
+     * a new login when it expires.
      */
     @Bean
     public RbacSession subscriberSession(RbacGateway gateway, RbacSessionFactory sessions, SubscriberProperties subscriber) {
         if (!subscriber.configured()) {
             return null;
         }
-        return sessions.fromMaster(LoginType.EXPLICIT, gateway.explicitMaster(subscriber.username(),
-                subscriber.password().toCharArray(), RbacProperties.MAX_SESSION_LIFETIME), null);
+        RbacSession.MasterLogin login = () -> gateway.explicitMaster(subscriber.username(),
+                subscriber.password().toCharArray(), RbacProperties.MAX_SESSION_LIFETIME);
+        return sessions.fromMaster(LoginType.EXPLICIT, login.login(), login, null);
     }
 
     @Bean

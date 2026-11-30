@@ -28,14 +28,24 @@ public class RbacSessionFactory {
      * A renewable session for a master token obtained by this service.
      */
     public RbacSession fromMaster(LoginType loginType, MasterToken master, ClientContext client) {
+        return fromMaster(loginType, master, null, client);
+    }
+
+    /**
+     * Like {@link #fromMaster(LoginType, MasterToken, ClientContext)}, but the session logs in again when the master
+     * token expires, so that it never ends.
+     */
+    public RbacSession fromMaster(LoginType loginType, MasterToken master, RbacSession.MasterLogin masterLogin,
+                                  ClientContext client) {
         RbacSession.TokenRenewer renewer = token -> gateway.renew(token, properties.tokenLifetime());
-        return new RbacSession(loginType, renewer.renew(master), master, renewer, this::isAuthorized, client, clock);
+        return new RbacSession(loginType, renewer.renew(master), master, masterLogin, renewer, this::isAuthorized,
+                client, clock);
     }
 
     /**
      * A session for a token the client obtained itself; it is used until it expires.
      */
     public RbacSession fromToken(LoginType loginType, RbaToken token, ClientContext client) {
-        return new RbacSession(loginType, token, null, null, this::isAuthorized, client, clock);
+        return new RbacSession(loginType, token, null, null, null, this::isAuthorized, client, clock);
     }
 }

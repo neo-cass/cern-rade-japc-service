@@ -31,7 +31,7 @@ public final class TestSessions {
         private volatile boolean ended;
 
         private TestSession(String user, String... roles) {
-            super(LoginType.EXPLICIT, RbaToken.EMPTY_TOKEN, null, null, null, ClientContext.UNKNOWN, Clock.systemUTC());
+            super(LoginType.EXPLICIT, RbaToken.EMPTY_TOKEN, null, null, null, null, ClientContext.UNKNOWN, Clock.systemUTC());
             this.user = user;
             this.roles = Set.of(roles);
         }
