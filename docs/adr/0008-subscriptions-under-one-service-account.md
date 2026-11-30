@@ -11,8 +11,8 @@ subscribed to.
 ## Decision
 
 - Every subscription starts under the session of the service account (`service-properties.rbac.subscriber`, a CERN
-  service account whose password is in an OpenShift secret). The session is logged in like an explicit login and renewed
-  like any other, by `RbacGateway` and `RbacSession`. GET and PUT keep running as the user.
+  service account whose password is in an OpenShift secret). It logs in with its password at startup and is renewed
+  like any other session, by `RbacGateway` and `RbacSession`. GET and PUT keep running as the user.
 - Before a client joins, `SubscriptionAccess` asks RBAC whether the user's own token may subscribe to the device and
   property (`RbacGateway.isAuthorized`, operation `SUBSCRIBE`, checking policy `LENIENT`). If not, the handshake is
   refused with 403 and RBAC error 5002 and nothing is subscribed. There is no fallback to the user's token.
@@ -28,4 +28,4 @@ subscribed to.
 
 - Protected devices need a `monitor` rule for the subscriber role; without it the subscription fails with an RBAC error.
 - A removed role is noticed at the next token renewal, at most one token lifetime later.
-- The account's master token lives 365 days: a pod that runs longer must be restarted.
+- The account's master token is requested for the RBAC maximum, 365 days: a pod that runs longer must be restarted.

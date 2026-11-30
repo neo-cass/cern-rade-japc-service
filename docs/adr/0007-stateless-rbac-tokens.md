@@ -25,7 +25,8 @@ these clients, just a second secret, an extra request and in-memory state, plus 
   user's token, and the WebSocket is closed (4002) if the answer is now no, or if the session was revoked or has ended.
   A `Token` is never renewed, so its subscriptions are closed when the token expires. The check runs in the ping loop of
   `SubscriptionManager`, so a revoked session or an expired `Token` ends the subscription within one ping interval, and a
-  removed role within the token lifetime (12 h).
+  removed role within the token lifetime (12 h). Timing subscriptions have no device to ask RBAC about; they are closed
+  only when the session ends or the `Token` expires.
 
 ## Consequences
 

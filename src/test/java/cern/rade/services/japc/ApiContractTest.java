@@ -862,6 +862,14 @@ class ApiContractTest {
     }
 
     @Test
+    void timingSubscriptionIsClosedWhenTheSessionEnds() throws Exception {
+        TestSession user = session("recheck3");
+        OpenSubscription subscription = subscribe("/ws/v1/timing/domains/CPS/active-users", login(user));
+        user.end();
+        assertEquals(4002, subscription.closed().get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
     void adminSeesHowManyClientsShareASubscription() throws Exception {
         String selector = "?selector=CPS.USER.GROUPED";
         OpenSubscription first = subscribe("/ws/v1/devices/DEV/Prop" + selector, user("group1"));

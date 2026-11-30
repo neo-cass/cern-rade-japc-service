@@ -5,6 +5,7 @@ import cern.rade.services.japc.ApiPaths;
 import cern.rade.services.japc.error.ErrorCode;
 import cern.rade.services.japc.format.Format;
 import cern.rade.services.japc.ratelimit.RateLimiter;
+import cern.rade.services.japc.security.RbacAuthentication;
 import cern.rade.services.japc.stats.Client;
 import cern.rade.services.japc.stats.RequestMetrics;
 import cern.rade.services.japc.subscription.OpenSubscriptions;
@@ -59,6 +60,7 @@ public class TimingHandshakeInterceptor extends SubscriptionHandshake {
         attributes.put(TimingConnection.DOMAIN, CernTimingDomain.valueOf(vars.get("domain")));
         attributes.put(TimingConnection.EVENT, event);
         attributes.put(TimingConnection.ENCODER, encoder);
+        attributes.put(TimingConnection.USER, RbacAuthentication.required());
         attributes.put(SessionAttributes.FORMAT, format);
         attributes.put(SessionAttributes.CLIENT, client);
         attributes.put(SessionAttributes.OPENED_AT, clock.instant());

@@ -5,6 +5,7 @@ import cern.rade.services.codec.CodecException;
 import cern.rade.services.japc.error.ErrorCode;
 import cern.rade.services.japc.error.ErrorLog;
 import cern.rade.services.japc.format.Format;
+import cern.rade.services.japc.rbac.RbacSession;
 import cern.rade.services.japc.stats.Client;
 import cern.rade.services.japc.subscription.SessionAttributes;
 import cern.rade.services.japc.subscription.SubscriptionConnection;
@@ -33,6 +34,7 @@ public class TimingConnection implements SubscriptionConnection {
     static final String DOMAIN = "timingDomain";
     static final String EVENT = "timingEvent";
     static final String ENCODER = "timingEncoder";
+    static final String USER = "timingUser";
 
     private final Logger logger = LoggerFactory.getLogger(TimingConnection.class);
     private final TimingListeners listeners;
@@ -47,6 +49,7 @@ public class TimingConnection implements SubscriptionConnection {
     private TimingEncoder encoder;
     private CernTimingDomain domain;
     private TimingEvent event;
+    private RbacSession user;
 
     public TimingConnection(TimingListeners listeners, int queueSize) {
         this.listeners = listeners;
@@ -61,6 +64,7 @@ public class TimingConnection implements SubscriptionConnection {
         this.encoder = (TimingEncoder) session.getAttributes().get(ENCODER);
         this.domain = (CernTimingDomain) session.getAttributes().get(DOMAIN);
         this.event = (TimingEvent) session.getAttributes().get(EVENT);
+        this.user = (RbacSession) session.getAttributes().get(USER);
         try {
             leave = listeners.join(domain, event, this::enqueue);
         } catch (Exception e) {
@@ -149,6 +153,19 @@ public class TimingConnection implements SubscriptionConnection {
     @Override
     public void ping() throws IOException {
         session.sendMessage(new PingMessage());
+    }
+
+    /**
+     * Closes the connection once the user's session was revoked or ended, or its {@code Token} expired.
+     */
+    @Override
+    public void checkAccess() {
+        try {
+            user.applicationToken();
+        } catch (Exception e) {
+            logError(e);
+            close(ErrorCode.of(e).closeStatus(ErrorCode.message(e)));
+        }
     }
 
     @Override

@@ -61,8 +61,8 @@ creates JAPC parameters.
 
 A timing subscription reuses the handshake base class (`SubscriptionHandshake`) and `SubscriptionManager` with its own
 connection, `TimingConnection`. All clients of one domain and event share one timing-client listener (`TimingListeners`),
-added for the first client and removed with the last. Both managers register with `OpenSubscriptions`, so the per-user
-limit, the admin panel and the metrics see device and timing subscriptions together.
+added for the first client and removed with the last. `OpenSubscriptions` collects both managers, so the per-user limit,
+the admin panel and the metrics see device and timing subscriptions together.
 
 ## Login
 

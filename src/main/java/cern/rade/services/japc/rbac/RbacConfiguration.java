@@ -5,7 +5,6 @@ import cern.rade.services.japc.rbac.login.CachedLogin;
 import cern.rade.services.japc.rbac.login.ExplicitLogin;
 import cern.rade.services.japc.rbac.login.KerberosLogin;
 import cern.rade.services.japc.rbac.login.OauthLogin;
-import cern.rade.services.japc.rbac.login.RbacCredentials;
 import cern.rade.services.japc.rbac.login.RbacLogin;
 import cern.rade.services.japc.rbac.login.RbacLoginService;
 import cern.rade.services.japc.rbac.login.TokenLogin;
@@ -14,9 +13,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.util.Base64;
 import java.util.List;
 
 /**
@@ -75,16 +72,16 @@ public class RbacConfiguration {
     }
 
     /**
-     * The session of the subscriber account, logged in like an explicit login and renewed like any session; null when
-     * no account is configured.
+     * The session of the subscriber account, renewed like any session; null when no account is configured. Its master
+     * token is requested for the RBAC maximum, not {@code session-lifetime}, which is meant for users.
      */
     @Bean
-    public RbacSession subscriberSession(ExplicitLogin login, SubscriberProperties subscriber) {
+    public RbacSession subscriberSession(RbacGateway gateway, RbacSessionFactory sessions, SubscriberProperties subscriber) {
         if (!subscriber.configured()) {
             return null;
         }
-        String credentials = subscriber.username() + ":" + subscriber.password();
-        return login.login(new RbacCredentials("Explicit", Base64.getUrlEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8))));
+        return sessions.fromMaster(LoginType.EXPLICIT, gateway.explicitMaster(subscriber.username(),
+                subscriber.password().toCharArray(), RbacProperties.MAX_SESSION_LIFETIME), null);
     }
 
     @Bean

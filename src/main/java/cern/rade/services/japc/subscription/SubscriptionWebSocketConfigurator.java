@@ -16,23 +16,18 @@ import org.springframework.web.socket.server.standard.ServletServerContainerFact
 @EnableWebSocket
 @EnableConfigurationProperties(SubscriptionProperties.class)
 public class SubscriptionWebSocketConfigurator implements WebSocketConfigurer {
-    private final OpenSubscriptions openSubscriptions;
     private final SubscriptionHandshakeInterceptor handshakeInterceptor;
     private final SubscriptionProperties properties;
 
-    public SubscriptionWebSocketConfigurator(OpenSubscriptions openSubscriptions,
-                                             SubscriptionHandshakeInterceptor handshakeInterceptor,
+    public SubscriptionWebSocketConfigurator(SubscriptionHandshakeInterceptor handshakeInterceptor,
                                              SubscriptionProperties properties) {
-        this.openSubscriptions = openSubscriptions;
         this.handshakeInterceptor = handshakeInterceptor;
         this.properties = properties;
     }
 
     @Bean
     public SubscriptionManager subscriptionManager() {
-        SubscriptionManager manager = new SubscriptionManager(properties, () -> new SubscriptionWebSocketHandler(properties.updateWaitTimeout()));
-        openSubscriptions.add(manager);
-        return manager;
+        return new SubscriptionManager(properties, () -> new SubscriptionWebSocketHandler(properties.updateWaitTimeout()));
     }
 
     @Override

@@ -39,9 +39,8 @@ class OpenSubscriptionsTest {
     @Test
     void listsAndCountsThePerUserSubscriptionsOfAllRegistries() {
         List<String> closed = new ArrayList<>();
-        OpenSubscriptions all = new OpenSubscriptions();
-        all.add(registry(closed, info("1", "alice"), info("2", "bob")));
-        all.add(registry(closed, info("3", "alice")));
+        OpenSubscriptions all = new OpenSubscriptions(List.of(
+                registry(closed, info("1", "alice"), info("2", "bob")), registry(closed, info("3", "alice"))));
         assertEquals(3, all.list().size());
         assertEquals(2, all.count("alice"));
         assertEquals(1, all.count("bob"));
@@ -51,9 +50,8 @@ class OpenSubscriptionsTest {
     @Test
     void closesTheSubscriptionInTheRegistryThatHasIt() {
         List<String> closed = new ArrayList<>();
-        OpenSubscriptions all = new OpenSubscriptions();
-        all.add(registry(closed, info("1", "alice")));
-        all.add(registry(closed, info("2", "bob")));
+        OpenSubscriptions all = new OpenSubscriptions(List.of(
+                registry(closed, info("1", "alice")), registry(closed, info("2", "bob"))));
         assertTrue(all.close("2"));
         assertEquals(List.of("2"), closed);
         assertFalse(all.close("9"));
