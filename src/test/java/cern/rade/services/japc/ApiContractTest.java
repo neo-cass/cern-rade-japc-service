@@ -20,10 +20,12 @@ import cern.rade.services.japc.parameter.ParameterProvider;
 import cern.rade.services.japc.rbac.RbacSession;
 import cern.rade.services.japc.rbac.RbacSessionRegistry;
 import cern.rade.services.japc.rbac.TestSessions;
+import cern.rade.services.japc.rbac.TestSessions.TestSession;
 import cern.rade.services.japc.rbac.login.RbacCredentials;
 import cern.rade.services.japc.rbac.login.RbacLogin;
 import cern.rade.services.japc.security.RbacTokenSupport;
 import cern.rbac.common.RbaToken;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.AfterAll;
@@ -97,6 +99,8 @@ class ApiContractTest {
     public static class Stubs {
         static final List<Set> SETS = new CopyOnWriteArrayList<>();
         static final Map<String, AtomicInteger> STOPS = new ConcurrentHashMap<>();
+        static final Map<String, AtomicInteger> STARTS = new ConcurrentHashMap<>();
+        static final TestSession SUBSCRIBER = TestSessions.of("rsjapcsubs", "RADE-SERVICES-JAPC-SUBSCRIBER");
 
         record Set(String name, ParameterValue value) {
         }
@@ -117,6 +121,12 @@ class ApiContractTest {
                 }
                 return parameter(name);
             };
+        }
+
+        @Bean
+        @Primary
+        public RbacSession stubSubscriberSession() {
+            return SUBSCRIBER;
         }
 
         @Bean
@@ -216,6 +226,7 @@ class ApiContractTest {
             boolean[] monitoring = {false};
             return (SubscriptionHandle) stub(SubscriptionHandle.class, (method, args) -> switch (method) {
                 case "startMonitoring" -> {
+                    STARTS.computeIfAbsent(name, key -> new AtomicInteger()).incrementAndGet();
                     monitoring[0] = true;
                     listener.valueReceived(name, acquired(name, selector));
                     yield null;
@@ -241,7 +252,10 @@ class ApiContractTest {
                 "--service-properties.rbac.admin-role=ADMIN",
                 "--service-properties.rate-limit.burst=3",
                 "--service-properties.rate-limit.requests-per-second-by-user.limited=1",
+                "--service-properties.rbac.subscriber.username=",
+                "--service-properties.rbac.subscriber.password=",
                 "--service-properties.subscription.first-update-timeout=2s",
+                "--service-properties.subscription.ping-interval=200ms",
                 "--service-properties.max-request-body=1KB");
         port = Integer.parseInt(context.getEnvironment().getProperty("local.server.port"));
     }
@@ -262,6 +276,19 @@ class ApiContractTest {
      */
     private static String cached(String user, String... roles) {
         RbacSession session = context.getBean(RbacSessionRegistry.class).register(TestSessions.of(user, roles));
+        return "Cached " + session.id();
+    }
+
+    /**
+     * Like {@link #cached}, but returns the session so that a test can change what RBAC says about it.
+     */
+    private static TestSession session(String user) {
+        TestSession session = TestSessions.of(user, "USER");
+        context.getBean(RbacSessionRegistry.class).register(session);
+        return session;
+    }
+
+    private static String login(RbacSession session) {
         return "Cached " + session.id();
     }
 
@@ -751,6 +778,86 @@ class ApiContractTest {
             socket.sendClose(WebSocket.NORMAL_CLOSURE, "done");
             socket.abort();
         }
+    }
+
+    @Test
+    void subscriptionsRunUnderTheSubscriberAccountAfterRbacAllowsTheUser() throws Exception {
+        TestSession user = session("subscriber3");
+        int subscriberTokens = Stubs.SUBSCRIBER.tokenUses();
+        assertFirstFrameIsData("/ws/v1/devices/DEV/Prop", login(user));
+        assertEquals(1, user.authorizationChecks());
+        assertTrue(Stubs.SUBSCRIBER.tokenUses() > subscriberTokens, "the subscription did not run under the subscriber account");
+    }
+
+    @Test
+    void subscriptionIsRefusedWhenRbacRefusesTheUser() throws Exception {
+        TestSession user = session("refused1");
+        user.authorize((device, property) -> !device.equals("PROTECTED"));
+        int starts = Stubs.STARTS.computeIfAbsent("PROTECTED/Prop", key -> new AtomicInteger()).get();
+        assertEquals(403, handshakeStatus("/ws/v1/devices/PROTECTED/Prop", login(user), "json"));
+        assertEquals(starts, Stubs.STARTS.get("PROTECTED/Prop").get(), "nothing may be subscribed for a refused user");
+        assertFirstFrameIsData("/ws/v1/devices/DEV/Prop", login(user));
+    }
+
+    /**
+     * An open subscription whose first frame has arrived; {@code closed} completes with the close code the server sends.
+     */
+    private record OpenSubscription(WebSocket socket, CompletableFuture<Integer> closed) {
+    }
+
+    private static OpenSubscription subscribe(String path, String rbac) throws Exception {
+        CompletableFuture<Integer> closed = new CompletableFuture<>();
+        CompletableFuture<String> first = new CompletableFuture<>();
+        WebSocket socket = open(path, rbac, new WebSocket.Listener() {
+            @Override
+            public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+                first.complete(data.toString());
+                webSocket.request(1);
+                return null;
+            }
+
+            @Override
+            public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
+                closed.complete(statusCode);
+                return null;
+            }
+        });
+        first.get(30, TimeUnit.SECONDS);
+        return new OpenSubscription(socket, closed);
+    }
+
+    @Test
+    void openSubscriptionIsClosedWhenTheRenewedTokenIsRefused() throws Exception {
+        TestSession user = session("recheck1");
+        OpenSubscription subscription = subscribe("/ws/v1/devices/DEV/Prop", login(user));
+        user.authorize((device, property) -> false);
+        Thread.sleep(700);
+        assertFalse(subscription.closed().isDone(), "RBAC is only asked again when the token is renewed");
+        user.renewToken();
+        assertEquals(4002, subscription.closed().get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void openSubscriptionIsClosedWhenTheSessionEnds() throws Exception {
+        TestSession user = session("recheck2");
+        OpenSubscription subscription = subscribe("/ws/v1/devices/DEV/Prop", login(user));
+        user.end();
+        assertEquals(4002, subscription.closed().get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void adminSeesHowManyClientsShareASubscription() throws Exception {
+        String selector = "?selector=CPS.USER.GROUPED";
+        OpenSubscription first = subscribe("/ws/v1/devices/DEV/Prop" + selector, user("group1"));
+        OpenSubscription second = subscribe("/ws/v1/devices/DEV/Prop" + selector, user("group2"));
+        HttpResponse<byte[]> response = get("/admin/api/subscriptions/groups").rbac(cached("admin6", "ADMIN")).send();
+        assertStatus(200, response);
+        JsonObject group = JsonParser.parseString(text(response)).getAsJsonArray().asList().stream().map(JsonElement::getAsJsonObject)
+                .filter(g -> g.get("selector").getAsString().equals("CPS.USER.GROUPED")).findFirst().orElseThrow();
+        assertEquals("DEV/Prop", group.get("parameter").getAsString());
+        assertEquals(2, group.get("clients").getAsInt());
+        first.socket().abort();
+        second.socket().abort();
     }
 
     @Test

@@ -6,6 +6,7 @@ import jakarta.websocket.Session;
 import org.apache.tomcat.websocket.Constants;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.SubProtocolCapable;
 import org.springframework.web.socket.WebSocketHandler;
@@ -21,8 +22,10 @@ import java.util.Map;
 import java.util.concurrent.*;
 
 /**
- * Creates a handler for each subscription connection and keeps them alive by pinging clients.
+ * Creates a handler for each subscription connection and keeps them alive by pinging clients. The same ping re-checks
+ * that each client may still have its subscription.
  */
+@Component
 public class SubscriptionManager implements WebSocketHandler, SubProtocolCapable, Closeable, SubscriptionRegistry {
     private static final CloseStatus CLOSED_BY_ADMIN = CloseStatus.NORMAL.withReason("Closed by admin");
     private static final CloseStatus PING_FAILED = CloseStatus.SESSION_NOT_RELIABLE.withReason("Could not ping client");
@@ -46,12 +49,13 @@ public class SubscriptionManager implements WebSocketHandler, SubProtocolCapable
     }
 
     /**
-     * Pings the client, and removes the subscription if the ping cannot be sent. Clients that stop answering are closed
+     * Pings the client and checks its access, and removes the subscription if the ping cannot be sent. Clients that stop answering are closed
      * by Tomcat's read idle timeout (see {@link #afterConnectionEstablished}).
      */
     private void keepAlive(WebSocketSession session, SubscriptionWebSocketHandler handler) {
         try {
             handler.ping();
+            handler.checkAccess();
         } catch (IOException e) {
             removeDead(session, handler, PING_FAILED);
         }

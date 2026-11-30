@@ -28,6 +28,7 @@ public class RbacSession {
     private final LoginType loginType;
     private final MasterToken master;
     private final TokenRenewer renewer;
+    private final Authorizer authorizer;
     private final ClientContext client;
     private final Clock clock;
     private final Instant created;
@@ -44,6 +45,14 @@ public class RbacSession {
         RbaToken renew(MasterToken master);
     }
 
+    /**
+     * Asks RBAC whether the user of a token may subscribe to a property.
+     */
+    @FunctionalInterface
+    public interface Authorizer {
+        boolean isAuthorized(RbaToken token, String device, String property);
+    }
+
     @FunctionalInterface
     public interface Action<T, E extends Exception> {
         T run() throws E;
@@ -54,12 +63,13 @@ public class RbacSession {
         void run() throws E;
     }
 
-    RbacSession(LoginType loginType, RbaToken token, MasterToken master, TokenRenewer renewer, ClientContext client,
-                Clock clock) {
+    RbacSession(LoginType loginType, RbaToken token, MasterToken master, TokenRenewer renewer, Authorizer authorizer,
+                ClientContext client, Clock clock) {
         this.loginType = loginType;
         this.token = token;
         this.master = master;
         this.renewer = renewer;
+        this.authorizer = authorizer;
         this.client = client;
         this.clock = clock;
         this.created = clock.instant();
@@ -107,6 +117,14 @@ public class RbacSession {
         }
         token = renewer.renew(master);
         return token;
+    }
+
+    /**
+     * @return whether RBAC lets this session's user subscribe to the property of the device
+     * @throws AuthenticationException if the session can no longer be renewed
+     */
+    public boolean maySubscribe(String device, String property) {
+        return authorizer.isAuthorized(applicationToken(), device, property);
     }
 
     public boolean isExpired() {

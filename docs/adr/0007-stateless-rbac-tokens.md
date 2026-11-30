@@ -1,6 +1,6 @@
 # 7. `Rbac: Token` is stateless
 
-Status: accepted. Amends ADR 1.
+Status: accepted. Amends ADR 1. Amended for LS3: open subscriptions are re-checked, see the last decision.
 
 ## Context
 
@@ -21,12 +21,16 @@ these clients, just a second secret, an extra request and in-memory state, plus 
   token's own end time. Invalid tokens are never cached. `token-cache-max-entries` (20000) bounds it; beyond it tokens
   are validated on every request.
 - Failed `Token` requests count toward the per-address login failure limit, like failed logins.
-- Subscriptions are checked at the handshake only, as for cached sessions.
+- Subscriptions are checked at the handshake. For a cached session RBAC is asked again each time the service renews the
+  user's token, and the WebSocket is closed (4002) if the answer is now no, or if the session was revoked or has ended.
+  A `Token` is never renewed, so its subscriptions are closed when the token expires. The check runs in the ping loop of
+  `SubscriptionManager`, so a revoked session or an expired `Token` ends the subscription within one ping interval, and a
+  removed role within the token lifetime (12 h).
 
 ## Consequences
 
 - `Token` clients survive a restart: they lose nothing but cache entries, which only cost one more validation.
 - `Token` users do not appear in the admin panel's session list, are not counted against `sessions-per-user`, and
-  cannot be revoked by the service. They stop working when the token expires.
+  cannot be revoked by the service. They stop working, and their open subscriptions close, when the token expires.
 - A client retrying with an expired `Token` uses up the failure allowance of its address, which then refuses every
   `Token` and login from that address for up to a minute.

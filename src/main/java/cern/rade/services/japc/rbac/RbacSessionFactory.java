@@ -20,18 +20,22 @@ public class RbacSessionFactory {
         this.clock = clock;
     }
 
+    private boolean isAuthorized(RbaToken token, String device, String property) {
+        return gateway.isAuthorized(token, device, property);
+    }
+
     /**
      * A renewable session for a master token obtained by this service.
      */
     public RbacSession fromMaster(LoginType loginType, MasterToken master, ClientContext client) {
         RbacSession.TokenRenewer renewer = token -> gateway.renew(token, properties.tokenLifetime());
-        return new RbacSession(loginType, renewer.renew(master), master, renewer, client, clock);
+        return new RbacSession(loginType, renewer.renew(master), master, renewer, this::isAuthorized, client, clock);
     }
 
     /**
      * A session for a token the client obtained itself; it is used until it expires.
      */
     public RbacSession fromToken(LoginType loginType, RbaToken token, ClientContext client) {
-        return new RbacSession(loginType, token, null, null, client, clock);
+        return new RbacSession(loginType, token, null, null, this::isAuthorized, client, clock);
     }
 }

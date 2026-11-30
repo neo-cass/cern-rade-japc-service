@@ -1,54 +1,114 @@
 package cern.rade.services.japc.rbac;
 
+import cern.rbac.client.authentication.AuthenticationException;
 import cern.rbac.common.RbaToken;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiPredicate;
 
 /**
- * A session with a chosen user and roles, since tests cannot create a signed RBAC token.
+ * A session with a chosen user and roles, since tests cannot create a signed RBAC token. A test can change what RBAC
+ * answers, renew the token and end the session.
  */
 public final class TestSessions {
     private TestSessions() {
     }
 
-    public static RbacSession of(String user, String... roles) {
-        return new RbacSession(LoginType.EXPLICIT, RbaToken.EMPTY_TOKEN, null, null, ClientContext.UNKNOWN, Clock.systemUTC()) {
-            @Override
-            public String user() {
-                return user;
-            }
+    public static TestSession of(String user, String... roles) {
+        return new TestSession(user, roles);
+    }
 
-            @Override
-            public Set<String> roles() {
-                return Set.of(roles);
-            }
+    public static final class TestSession extends RbacSession {
+        private final String user;
+        private final Set<String> roles;
+        private final AtomicInteger tokenUses = new AtomicInteger();
+        private final AtomicInteger authorizationChecks = new AtomicInteger();
+        private volatile BiPredicate<String, String> authorized = (device, property) -> true;
+        private volatile Instant tokenExpiry = Instant.now().plusSeconds(3600);
+        private volatile boolean ended;
 
-            @Override
-            public RbaToken applicationToken() {
-                return RbaToken.EMPTY_TOKEN;
-            }
+        private TestSession(String user, String... roles) {
+            super(LoginType.EXPLICIT, RbaToken.EMPTY_TOKEN, null, null, null, ClientContext.UNKNOWN, Clock.systemUTC());
+            this.user = user;
+            this.roles = Set.of(roles);
+        }
 
-            @Override
-            public boolean isExpired() {
-                return false;
-            }
+        /**
+         * Sets which (device, property) RBAC lets the user subscribe to.
+         */
+        public void authorize(BiPredicate<String, String> authorized) {
+            this.authorized = authorized;
+        }
 
-            @Override
-            public Instant tokenExpiry() {
-                return Instant.now().plusSeconds(3600);
-            }
+        /**
+         * Renews the token: it ends later than the previous one.
+         */
+        public void renewToken() {
+            tokenExpiry = tokenExpiry.plusSeconds(1);
+        }
 
-            @Override
-            public Instant sessionExpiry() {
-                return Instant.now().plusSeconds(3600);
-            }
+        /**
+         * Makes the session unusable, as when it is revoked or its token expires.
+         */
+        public void end() {
+            ended = true;
+        }
 
-            @Override
-            public String location() {
-                return null;
+        public int tokenUses() {
+            return tokenUses.get();
+        }
+
+        public int authorizationChecks() {
+            return authorizationChecks.get();
+        }
+
+        @Override
+        public String user() {
+            return user;
+        }
+
+        @Override
+        public Set<String> roles() {
+            return roles;
+        }
+
+        @Override
+        public RbaToken applicationToken() {
+            if (ended) {
+                throw new AuthenticationException("RBAC session has expired. Please log in again");
             }
-        };
+            tokenUses.incrementAndGet();
+            return RbaToken.EMPTY_TOKEN;
+        }
+
+        @Override
+        public boolean maySubscribe(String device, String property) {
+            applicationToken();
+            authorizationChecks.incrementAndGet();
+            return authorized.test(device, property);
+        }
+
+        @Override
+        public boolean isExpired() {
+            return false;
+        }
+
+        @Override
+        public Instant tokenExpiry() {
+            return tokenExpiry;
+        }
+
+        @Override
+        public Instant sessionExpiry() {
+            return Instant.now().plusSeconds(3600);
+        }
+
+        @Override
+        public String location() {
+            return null;
+        }
     }
 }

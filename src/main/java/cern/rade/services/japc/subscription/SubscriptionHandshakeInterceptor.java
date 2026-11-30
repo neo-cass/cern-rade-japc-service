@@ -10,6 +10,7 @@ import cern.rade.services.japc.error.ErrorLog;
 import cern.rade.services.japc.format.Format;
 import cern.rade.services.japc.format.Formats;
 import cern.rade.services.japc.ratelimit.RateLimiter;
+import cern.rade.services.japc.rbac.RbacSession;
 import cern.rade.services.japc.security.RbacAuthentication;
 import cern.rade.services.japc.stats.Client;
 import cern.rade.services.japc.stats.Operation;
@@ -17,6 +18,7 @@ import cern.rade.services.japc.stats.RequestMetrics;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -24,6 +26,7 @@ import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.http.server.ServletServerHttpResponse;
+import org.springframework.stereotype.Component;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.server.HandshakeInterceptor;
 import org.springframework.web.util.UriTemplate;
@@ -35,29 +38,34 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Validates a WebSocket handshake and starts the JAPC subscription before the connection is upgraded.
+ * Validates a WebSocket handshake, asks RBAC whether the user may subscribe and starts the JAPC subscription, under the
+ * subscriber account, before the connection is upgraded.
  */
+@Component
 public class SubscriptionHandshakeInterceptor implements HandshakeInterceptor {
     private static final UriTemplate FIELD_PATH = new UriTemplate("/{device:[^/]+}/{property:[^/]+}/{field:[^/]+}");
     private static final UriTemplate PROPERTY_PATH = new UriTemplate("/{device:[^/]+}/{property:[^/]+}");
     private static final UriTemplate DEVICE_PATH = new UriTemplate("/{device:[^/]+}");
     private final RequestMetrics requestMetrics;
     private final RateLimiter rateLimiter;
-    private final SubscriptionRegistry subscriptions;
+    private final OpenSubscriptions subscriptions;
     private final Clock clock;
     private final SubscriptionProperties properties;
     private final ParameterProvider parameters;
+    private final RbacSession subscriber;
     private final Logger logger = LoggerFactory.getLogger(SubscriptionHandshakeInterceptor.class);
 
     public SubscriptionHandshakeInterceptor(RequestMetrics requestMetrics, RateLimiter rateLimiter,
-                                            SubscriptionRegistry subscriptions, Clock clock,
-                                            SubscriptionProperties properties, ParameterProvider parameters) {
+                                            OpenSubscriptions subscriptions, Clock clock,
+                                            SubscriptionProperties properties, ParameterProvider parameters,
+                                            ObjectProvider<RbacSession> subscriberSession) {
         this.requestMetrics = requestMetrics;
         this.rateLimiter = rateLimiter;
         this.subscriptions = subscriptions;
         this.clock = clock;
         this.properties = properties;
         this.parameters = parameters;
+        this.subscriber = subscriberSession.getIfAvailable();
     }
 
     @Override
@@ -82,7 +90,7 @@ public class SubscriptionHandshakeInterceptor implements HandshakeInterceptor {
         }
         try{
             rateLimiter.check(client.user(), ((ServletServerHttpResponse) response).getServletResponse());
-            rateLimiter.checkSubscriptions(client.user(), subscriptions.subscriptions().stream().filter(s -> s.user().equals(client.user())).count());
+            rateLimiter.checkSubscriptions(client.user(), subscriptions.count(client.user()));
             return handleNewSubscription(format, request, response, attributes, client);
         }catch(Exception e){
             rejectClient(format, request, response, ErrorCode.httpStatus(e), ErrorCode.of(e), ErrorCode.message(e), e);
@@ -117,10 +125,13 @@ public class SubscriptionHandshakeInterceptor implements HandshakeInterceptor {
         String field = vars.get("field");
 
         ParameterAddress address = new ParameterAddress(vars.get("device"), property, field, selector);
-        SubscriptionService subscriptionService = new SubscriptionService(parameters, address, RbacAuthentication.required(), properties);
+        SubscriptionAccess access = new SubscriptionAccess(RbacAuthentication.required(), address);
+        access.require();
+        SubscriptionService subscriptionService = new SubscriptionService(parameters, address, subscriber, properties);
         subscriptionService.execute();
         try {
             attributes.put(SessionAttributes.SUBSCRIPTION_SERVICE, subscriptionService);
+            attributes.put(SessionAttributes.ACCESS, access);
             servletRequest.setAttribute(SessionAttributes.SUBSCRIPTION_SERVICE, subscriptionService);
             attributes.put(SessionAttributes.FORMAT, format);
             attributes.put(SessionAttributes.CLIENT, client);

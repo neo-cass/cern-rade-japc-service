@@ -4,6 +4,7 @@ import cern.rade.services.codec.CodecException;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.server.ResponseStatusException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -54,5 +55,14 @@ class ErrorCodeTest {
 
         assertEquals(ErrorCode.RATE_LIMITED, ErrorCode.of(limited));
         assertEquals(HttpStatus.TOO_MANY_REQUESTS, ErrorCode.httpStatus(limited));
+    }
+
+    @Test
+    void refusedAccessIsAnRbacErrorWithItsMessage() {
+        AccessDeniedException refused = new AccessDeniedException("RBAC does not allow alice to subscribe to DEV/Prop");
+
+        assertEquals(ErrorCode.RBAC_ERROR, ErrorCode.of(refused));
+        assertEquals(HttpStatus.FORBIDDEN, ErrorCode.httpStatus(refused));
+        assertEquals("RBAC does not allow alice to subscribe to DEV/Prop", ErrorCode.message(refused));
     }
 }

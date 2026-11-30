@@ -7,7 +7,7 @@ info:
 
     Connection:
     1. Open a WebSocket to a channel address. Select the format with `Sec-WebSocket-Protocol`: `json` (default when absent) or `labview-variant`.
-    2. The handshake fails with an HTTP error response, encoded as in the [REST API](/docs/rest), if there is no valid RBAC login with the required role (401/403), the path is not recognized (404), the RBAC user exceeds its rate limit or open subscription limit (429), the parameter cannot be subscribed or no first value arrives within 5 s.
+    2. The handshake fails with an HTTP error response, encoded as in the [REST API](/docs/rest), if there is no valid RBAC login with the required role (401/403), the path is not recognized (404), RBAC does not allow the user to subscribe to the device and property (403, error `5002`), the RBAC user exceeds its rate limit or open subscription limit (429), the parameter cannot be subscribed or no first value arrives within 5 s.
     3. The first message is the current value. Each further update is one message. Every data message names the cycle `selector` it was acquired for, so one connection can carry the updates of several users (wildcard selector).
     4. Device errors are sent as error messages and the subscription continues. Fatal errors close the connection with a close code and the error message as reason (at most 123 bytes).
 
@@ -19,15 +19,16 @@ info:
     | 4500 | | Client could not be pinged (reason `Could not ping client`) |
     | 4000 | 5000 | Fatal JAPC error. Not sent today: JAPC errors are non-fatal error messages |
     | 4001 | 5001 | Fatal codec error |
-    | 4002 | 5002 | Fatal RBAC error |
+    | 4002 | 5002 | Fatal RBAC error: RBAC refuses the user after the token was renewed, or the RBAC session was revoked or has ended, or a `Token` expired |
     | 4003 | 5003 | Fatal bad request. Not sent today: bad requests fail the handshake |
     | 4004 | 5004 | Fatal internal error |
 
     Handshake failures return the HTTP status and error `code` listed in the [REST API](/docs/rest) `Error` response.
 
     Authentication: at the handshake only, with `Rbac: Cached <id>` (the cached RBAC session created by `PUT /rbac/session`, see the [REST API](/docs/rest)) or with `Rbac: Token <base64url(token)>` (an RBAC token the client obtained itself, which creates no session).
-    Nothing is re-checked afterwards: revoking or losing the cached RBAC session (`DELETE /rbac/session`, an admin, 24 h idle, restart of the instance)
-    or the expiry of its token, or of a `Token`, does not close an open subscription. Admins can list open subscriptions and close one (close code 1000) under `/admin/api/subscriptions`.
+    Authorization: before the subscription starts the service asks RBAC whether the user's own token may subscribe to the device and property. The subscription itself runs under a service account, so devices only see that account.
+    Afterwards RBAC is asked again each time the service renews the user's token (every 12 h) and the connection is closed with 4002 if the answer is now no. It is also closed with 4002 when the cached RBAC session is revoked or ends (`DELETE /rbac/session`, an admin, 24 h idle) or when a `Token` expires; a restart of the instance closes every subscription.
+    Admins can list open subscriptions and close one (close code 1000) under `/admin/api/subscriptions`.
 
     Liveness: the server sends a ping every 5 s. Clients must answer pings: a connection from which nothing, not even a pong, arrives for 10 s is closed (1001) and its subscription stopped.
 

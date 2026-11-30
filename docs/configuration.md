@@ -31,6 +31,18 @@ OpenShift runs `prod,sso,monit` (`deploy/app.yaml`).
 | `sessions-per-user` | `20` | Cached sessions per user; the least recently used are revoked beyond it. `0` disables. `Rbac: Token` requests have no session and are not counted. |
 | `token-cache-max-entries` | `20000` | Most validated `Rbac: Token` tokens kept, each until it expires. Beyond it new tokens are validated on every request. |
 
+### Subscriber account: `service-properties.rbac.subscriber` (`SubscriberProperties`)
+
+| Property | Default | Meaning |
+|---|---|---|
+| `username` | none | Service account under which every subscription runs. Without it subscriptions start without a token. |
+| `password` | none | Its password. |
+
+`application-prod.yml` reads both from `SUBSCRIBER_USERNAME` and `SUBSCRIBER_PASSWORD`, which `deploy/app.yaml` takes from
+the OpenShift secret `rade-services-japc-subscriber`. The pod does not start without them in `prod`. The RBAC client
+caches each `isAuthorized` answer for `rbac.client.authorization.cache.expiry` (ms, set to the token lifetime unless `-D`
+gives it).
+
 ## Rate limits: `service-properties.rate-limit` (`RateLimitProperties`)
 
 Per RBAC user. `0` disables a limit.
@@ -86,6 +98,7 @@ These values are part of the published WebSocket contract (`docs/asyncapi.yml`):
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | yes in OpenShift | Profiles, see above. |
 | `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET` | with `sso` | Credentials of the SSO application of the admin panel. |
+| `SUBSCRIBER_USERNAME`, `SUBSCRIBER_PASSWORD` | with `prod` | The subscriber service account, see above. |
 | `MONIT_ENABLED`, `MONIT_CREDENTIALS` | optional | Turn on OTLP export; `base64("<tenant>:<password>")`. |
 | `OTEL_SERVICE_NAME` | optional | Name under which metrics and logs appear in MONIT. |
 | `JAVA_TOOL_OPTIONS` | optional | JVM options; OpenShift sets `-XX:MaxRAMPercentage=75`. |

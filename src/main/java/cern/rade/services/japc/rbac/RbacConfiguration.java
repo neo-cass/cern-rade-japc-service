@@ -5,6 +5,7 @@ import cern.rade.services.japc.rbac.login.CachedLogin;
 import cern.rade.services.japc.rbac.login.ExplicitLogin;
 import cern.rade.services.japc.rbac.login.KerberosLogin;
 import cern.rade.services.japc.rbac.login.OauthLogin;
+import cern.rade.services.japc.rbac.login.RbacCredentials;
 import cern.rade.services.japc.rbac.login.RbacLogin;
 import cern.rade.services.japc.rbac.login.RbacLoginService;
 import cern.rade.services.japc.rbac.login.TokenLogin;
@@ -13,14 +14,16 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.Base64;
 import java.util.List;
 
 /**
  * Wires the RBAC beans: gateway, session factory and registry, and one login per {@code Rbac} scheme.
  */
 @Configuration
-@EnableConfigurationProperties(RbacProperties.class)
+@EnableConfigurationProperties({RbacProperties.class, SubscriberProperties.class})
 public class RbacConfiguration {
 
     @Bean
@@ -29,7 +32,10 @@ public class RbacConfiguration {
     }
 
     @Bean
-    public RbacGateway rbacGateway() {
+    public RbacGateway rbacGateway(RbacProperties properties) {
+        // The RBAC client keeps each isAuthorized answer for 5 s by default. The answer is per token, so keep it as long as a token lives.
+        System.getProperties().putIfAbsent(ClientConfiguration.AUTHORIZATION_CACHE_EXPIRY_MILLIS_PROPERTY,
+                String.valueOf(properties.tokenLifetime().toMillis()));
         return new RbacGateway(ClientConfiguration.create());
     }
 
@@ -66,6 +72,19 @@ public class RbacConfiguration {
     @Bean
     public TokenValidationCache tokenValidationCache(RbacGateway gateway, RbacProperties properties, Clock clock) {
         return new TokenValidationCache(gateway, properties, clock);
+    }
+
+    /**
+     * The session of the subscriber account, logged in like an explicit login and renewed like any session; null when
+     * no account is configured.
+     */
+    @Bean
+    public RbacSession subscriberSession(ExplicitLogin login, SubscriberProperties subscriber) {
+        if (!subscriber.configured()) {
+            return null;
+        }
+        String credentials = subscriber.username() + ":" + subscriber.password();
+        return login.login(new RbacCredentials("Explicit", Base64.getUrlEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8))));
     }
 
     @Bean

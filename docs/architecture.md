@@ -17,7 +17,7 @@ All under `cern.rade.services.japc`. One package per feature; a feature owns its
 |---|---|---|
 | (root) | Application entry point, route constants, static pages. | `InitialiseService`, `ApiPaths` |
 | `parameter` | GET and SET of a device parameter. | `ParameterEndpoint`, `ParameterService` |
-| `subscription` | WebSocket subscriptions. | `SubscriptionHandshakeInterceptor`, `SubscriptionManager` |
+| `subscription` | WebSocket subscriptions on devices. | `SubscriptionHandshakeInterceptor`, `SubscriptionManager`, `SubscriptionAccess` |
 | `security` | Filter chains, `Rbac` header authentication, `/rbac/session`, SSO for the admin panel. | `SecurityConfiguration`, `RbacHeaderFilter` |
 | `rbac` | RBAC sessions, login schemes, the gateway to the CERN RBAC libraries. | `RbacSession`, `RbacLoginService`, `RbacGateway` |
 | `format` | Wire formats (JSON, LabVIEW) and content negotiation. | `Format`, `Formats` |
@@ -48,11 +48,14 @@ parameters.
 ## A subscription
 
 1. The WebSocket handshake is an HTTP GET and passes the same security chain.
-2. `SubscriptionHandshakeInterceptor` rate-limits, starts a `SubscriptionService` (one JAPC subscription) and waits
-   for the first value. A failure is answered as an HTTP error; no socket is opened.
+2. `SubscriptionHandshakeInterceptor` rate-limits, has `SubscriptionAccess` ask RBAC whether the user may subscribe,
+   starts a `SubscriptionService` (one JAPC subscription, under the subscriber account) and waits for the first value. A
+   failure is answered as an HTTP error; no socket is opened.
 3. `SubscriptionManager` creates a `SubscriptionWebSocketHandler` for the connection. It sends the held value, then
    every update, from a bounded queue that drops the oldest update when the client is too slow.
-4. The manager pings every client; Tomcat closes a connection from which nothing arrives within the idle timeout.
+4. The manager pings every client and has `SubscriptionAccess` check it again, which asks RBAC when the user's token was
+   renewed; Tomcat closes a connection from which nothing arrives within the idle timeout. See
+   [ADR 7](adr/0007-stateless-rbac-tokens.md) and [ADR 8](adr/0008-subscriptions-under-one-service-account.md).
 5. Closing, by either side or by an admin, stops the JAPC subscription.
 
 ## Login

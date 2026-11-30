@@ -7,7 +7,8 @@ HTTP and WebSocket access to CERN accelerator device parameters through JAPC, fo
   (`CPS.USER.*`, `CPS.USER.LHC1|CPS.USER.LHC2`), and every data frame names the selector it was acquired for.
   `GET` and `PUT` take one concrete selector; a wildcard is a 400.
 - Bodies are JSON or LabVIEW flattened data, chosen by `Accept`, `Content-Type` or `Sec-WebSocket-Protocol`.
-- Every call runs with the caller's RBAC token. Log in once at `PUT /rbac/session`, then send `Rbac: Cached <id>`;
+- Every call runs with the caller's RBAC token, except that subscriptions run under one service account after RBAC
+  has allowed the caller to subscribe (`docs/adr/0008-subscriptions-under-one-service-account.md`). Log in once at `PUT /rbac/session`, then send `Rbac: Cached <id>`;
   or send an RBAC token you obtained yourself as `Rbac: Token <base64url(token)>` on every call, with no login.
 
 The API contract is `docs/openapi.yml` (REST) and `docs/asyncapi.yml` (WebSocket). The running service serves both,

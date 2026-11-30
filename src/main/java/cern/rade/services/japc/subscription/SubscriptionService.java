@@ -24,7 +24,7 @@ public class SubscriptionService implements ParameterValueListener {
     private final String selectorName;
     private Parameter parameter;
     private Selector selector;
-    private final RbacSession rbacSession;
+    private final RbacSession subscriber;
     private volatile Latest latest;
     private SubscriptionHandle sh;
     private LinkedBlockingQueue<Update> valueQueue;
@@ -32,12 +32,15 @@ public class SubscriptionService implements ParameterValueListener {
     private final long firstUpdateTimeout;
     private boolean executed = false;
     private final Logger logger = LoggerFactory.getLogger(SubscriptionService.class);
-    public SubscriptionService(ParameterProvider parameters, ParameterAddress address, RbacSession rbacSession,
+    /**
+     * @param subscriber the session the subscription runs under: the subscriber account, or none when it is not configured
+     */
+    public SubscriptionService(ParameterProvider parameters, ParameterAddress address, RbacSession subscriber,
                                SubscriptionProperties properties){
         this.parameters = parameters;
         this.parameterName = address.parameterName();
         this.selectorName = address.selector();
-        this.rbacSession = rbacSession;
+        this.subscriber = subscriber;
         this.queueSize = properties.queueSize();
         this.firstUpdateTimeout = properties.firstUpdateTimeout().toMillis();
     }
@@ -50,7 +53,7 @@ public class SubscriptionService implements ParameterValueListener {
     }
 
     private void subscribe() throws ParameterException {
-        RbacSession.runAs(rbacSession, sh::startMonitoring);
+        RbacSession.runAs(subscriber, sh::startMonitoring);
     }
 
     public void stopSubscription() {

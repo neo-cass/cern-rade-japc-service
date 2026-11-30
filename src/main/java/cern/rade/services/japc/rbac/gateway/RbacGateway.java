@@ -3,12 +3,16 @@ package cern.rade.services.japc.rbac.gateway;
 import cern.rbac.client.ClientConfiguration;
 import cern.rbac.client.authentication.AuthenticationClient;
 import cern.rbac.client.authentication.AuthenticationException;
+import cern.rbac.client.authorization.AuthorizationClient;
+import cern.rbac.client.authorization.AuthorizationRequest;
 import cern.rbac.client.impl.request.ServerRequestInvokerImpl;
 import cern.rbac.client.request.ServerRequestException;
 import cern.rbac.common.MasterToken;
 import cern.rbac.common.RbaToken;
 import cern.rbac.common.TokenFormatException;
 import cern.rbac.common.TokenType;
+import cern.rbac.common.authorization.CheckingPolicy;
+import cern.rbac.common.authorization.Operation;
 import cern.rbac.common.impl.request.AuthenticationRequestBuilder;
 import cern.rbac.common.impl.request.RequestType;
 import cern.rbac.util.oauth2.OAuth2ExchangeClient;
@@ -24,10 +28,12 @@ import java.util.Base64;
 public class RbacGateway {
     private final ClientConfiguration configuration;
     private final AuthenticationClient authenticationClient;
+    private final AuthorizationClient authorizationClient;
 
     public RbacGateway(ClientConfiguration configuration) {
         this.configuration = configuration;
         this.authenticationClient = AuthenticationClient.create(configuration);
+        this.authorizationClient = AuthorizationClient.create(configuration);
     }
 
     public MasterToken explicitMaster(String user, char[] password, Duration lifetime) {
@@ -60,6 +66,21 @@ public class RbacGateway {
 
     public RbaToken renew(MasterToken master, Duration lifetime) {
         return authenticationClient.loginMaster(master, lifetime);
+    }
+
+    /**
+     * Asks RBAC whether the token's user may subscribe to the property. LENIENT checks only protected devices and
+     * properties. The RBAC client caches the answer per token, device and property for
+     * {@code rbac.client.authorization.cache.expiry}.
+     */
+    public boolean isAuthorized(RbaToken token, String device, String property) {
+        return authorizationClient.isAuthorized(AuthorizationRequest.builder()
+                .rbaToken(token)
+                .deviceName(device)
+                .propertyName(property)
+                .operation(Operation.SUBSCRIBE)
+                .checkingPolicy(CheckingPolicy.LENIENT)
+                .build());
     }
 
     /**

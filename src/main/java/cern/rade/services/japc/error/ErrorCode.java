@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.converter.HttpMessageConversionException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.converter.HttpMessageNotWritableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.socket.CloseStatus;
 
@@ -72,6 +73,7 @@ public enum ErrorCode {
             return BAD_REQUEST;
         }
         if (e instanceof TokenFormatException || e instanceof AuthenticationException
+                || e instanceof AccessDeniedException
                 || causedBy(e, AuthorizationException.class) || causedBy(e, SecurityException.class)) {
             return RBAC_ERROR;
         }
@@ -103,7 +105,7 @@ public enum ErrorCode {
         if (e instanceof TokenFormatException || e instanceof AuthenticationException) {
             return HttpStatus.UNAUTHORIZED;
         }
-        if (causedBy(e, SecurityException.class) || causedBy(e, AuthorizationException.class)) {
+        if (e instanceof AccessDeniedException || causedBy(e, SecurityException.class) || causedBy(e, AuthorizationException.class)) {
             return HttpStatus.FORBIDDEN;
         }
         if (causedBy(e, NameServiceException.class)) {

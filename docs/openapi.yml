@@ -388,6 +388,24 @@ paths:
                   $ref: '#/components/schemas/AdminSubscription'
         4XX:
           $ref: '#/components/responses/AdminError'
+  /subscriptions/groups:
+    servers: *admin
+    get:
+      tags: [Admin]
+      operationId: adminSubscriptionGroups
+      summary: Clients per subscription
+      description: The open subscriptions grouped by parameter and selector. Clients of the same group share one JAPC subscription.
+      responses:
+        '200':
+          description: Groups, the most shared first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminSubscriptionGroup'
+        4XX:
+          $ref: '#/components/responses/AdminError'
   /subscriptions/{id}:
     servers: *admin
     delete:
@@ -619,7 +637,7 @@ components:
         | 400 | 5001 | Body or `Lv-Type-Descriptor` cannot be decoded. For example: data not matching the descriptor, a marked descriptor with the wrong layout (discrete function that is not a 2D Array of DBL, enum set that is not a Cluster of uniquely labelled Boolean), an enum item name the JAPC enum does not have, an unsigned value out of range, or an enum or enum set sent when the service cannot obtain the JAPC enum type of the parameter (the message names the field, e.g. `JAPC descriptor with enum type required for field mode`) |
         | 400 | 5003 | Malformed request, `Lv-Type-Descriptor` does not match the path, unknown field in `fields`, device, property or field name that is empty or contains `/`, `#` or a control character, or a wildcard selector (`*` or `|`) on a GET or PUT |
         | 401 | 5002 | No `Rbac` header, invalid `Rbac` header, failed login, expired or invalid token, unknown, revoked or expired cached id (cached RBAC session), or a login scheme (`Explicit`, `Kerberos`, `Oauth`) on any call but `PUT /rbac/session` |
-        | 403 | 5002 | Token lacks the service's required RBAC role (or, for `/rbac/session`, the admin role as well), or RBAC access to the device denied |
+        | 403 | 5002 | Token lacks the service's required RBAC role (or, for `/rbac/session`, the admin role as well), or RBAC access to the device denied (for a subscription: RBAC does not allow the user to subscribe) |
         | 404 | 5000 | Device or property not found |
         | 404 | 5003 | Unknown route, or unknown session handle, user or subscription id in the admin API |
         | 406 | 5003 | `Accept` not supported by the route |
@@ -900,7 +918,7 @@ components:
         sessionExpiry: {type: string, format: date-time, description: When the cached RBAC session can no longer be used}
     AdminSubscription:
       type: object
-      description: An open WebSocket subscription, opened by the RBAC `user`. Credentials are checked at the handshake only, so revoking the cached RBAC session or the expiry of the token does not close it.
+      description: An open WebSocket subscription, opened by the RBAC `user`. It closes when the user's RBAC session is revoked or ends, a `Token` expires, or RBAC refuses the user when the token is renewed.
       properties:
         id: {type: string}
         parameter: {type: string}
@@ -909,6 +927,12 @@ components:
         user: {type: string}
         address: {type: string}
         openedAt: {type: string, format: date-time}
+    AdminSubscriptionGroup:
+      type: object
+      properties:
+        parameter: {type: string, description: 'Device, property and field, e.g. `DEVICE/Property#field`'}
+        selector: {type: string}
+        clients: {type: integer, description: Clients that currently have this parameter and selector open}
     AdminClientRequests:
       type: object
       properties:

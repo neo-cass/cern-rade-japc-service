@@ -47,6 +47,8 @@ The home page (`/`) shows the readiness state.
 
 - **Logs**: console (`oc logs deployment/japc`), `logs/` in the pod, and MONIT OpenSearch. Every SET, subscription
   and failed request is one INFO line with user, address, target, status and duration. Successful GETs are DEBUG.
+  Every subscription join and re-check is an INFO line "Subscription join" or "Subscription recheck" with user,
+  parameter, selector and `authorized`: devices only see the subscriber account, so this is the record of who got the data.
   Errors are a WARN line; internal errors (500) an ERROR with stack trace.
 
 Log every request for a while (restarts the pod):
@@ -71,6 +73,9 @@ metrics, logs, probes and alerts: [monitoring_links.md](monitoring_links.md).
 | All clients get 401 with code 5002 | Service restarted; sessions are gone | Nothing: clients log in again. If they do not, the client does not handle 401. |
 | One user gets 401 | Session idle for 24 h, revoked, above the per-user limit, or a `Token` expired (every request with it gets 401) | Client logs in again, or obtains a new `Token`. Log line "exceeded … RBAC sessions" means a client logs in on every call instead of reusing its id. |
 | 403 with code 5002 | User lacks the RBAC role, or the device refuses the user | Message says which: "RBAC role … required" is this service, anything else is the device's access map. |
+| 403 with code 5002 on a subscription | RBAC refuses the user the device or property | The log line "Subscription join" has `authorized=false`. The user needs RBAC access to it. |
+| Subscription fails with an RBAC error from the device | The subscriber role (`RADE-SERVICES-JAPC-SUBSCRIBER`) has no `monitor` rule on the device class | Ask the device owner for the rule, on the role alone. |
+| Subscription closes with 4002 | The user lost the role, or the RBAC session was revoked or ended, or a `Token` expired | The user subscribes again after logging in. |
 | 429 with code 5005 | Per-user rate or subscription limit | Check "Clients" in the admin panel. Fix the client, or set `requests-per-second-by-user.<user>`. |
 | 429 with code 5005 on `PUT /rbac/session`, or on any call with `Rbac: Token` | Too many failed logins or failed `Token` requests from that address | Wait a minute. A client with a wrong or expired password, or an expired `Token`, is retrying in a loop; find it in the log (401 lines from that address). |
 | 413 with code 5003 | Request body above `max-request-body` | Raise `service-properties.max-request-body` if the value is legitimate. |

@@ -4,6 +4,7 @@ import cern.rade.services.japc.ApiPaths;
 import cern.rade.services.japc.admin.view.MeView;
 import cern.rade.services.japc.admin.view.ServiceInfoView;
 import cern.rade.services.japc.admin.view.SessionView;
+import cern.rade.services.japc.admin.view.SubscriptionGroupView;
 import cern.rade.services.japc.security.RbacAuthentication;
 import cern.rade.services.japc.stats.ClientRequests;
 import cern.rade.services.japc.subscription.SubscriptionInfo;
@@ -64,6 +65,11 @@ public class AdminEndpoint {
     @GetMapping("/subscriptions")
     public List<SubscriptionInfo> subscriptions() {
         return adminService.subscriptions();
+    }
+
+    @GetMapping("/subscriptions/groups")
+    public List<SubscriptionGroupView> subscriptionGroups() {
+        return adminService.subscriptionGroups();
     }
 
     @DeleteMapping("/subscriptions/{id}")

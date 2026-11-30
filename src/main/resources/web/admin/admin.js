@@ -169,7 +169,12 @@ async function loadSessions() {
 }
 
 async function loadSubscriptions() {
-    const subscriptions = await request("GET", "/subscriptions");
+    const [groups, subscriptions] = await Promise.all([request("GET", "/subscriptions/groups"), request("GET", "/subscriptions")]);
+    renderTable(document.getElementById("subscription-groups"), [
+        {label: "Parameter", value: group => scrollLines(group.parameter ?? "–", 1)},
+        {label: "Selector", value: group => scrollLines(group.selector || "–", 1)},
+        {label: "Clients", value: group => group.clients, number: true},
+    ], groups, "");
     renderTable(document.getElementById("subscriptions"), [
         {label: "Parameter", value: subscription => scrollLines(subscription.parameter ?? "–", 1)},
         {label: "Selector", value: subscription => scrollLines(subscription.selector ?? "–", 1)},

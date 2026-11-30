@@ -30,6 +30,7 @@ public class SubscriptionWebSocketHandler implements WebSocketHandler {
     protected ConcurrentWebSocketSessionDecorator session;
     protected String ID;
     protected SubscriptionService subscriptionService;
+    protected SubscriptionAccess access;
     protected Format format;
     protected String origin;
     protected List<String> fields;
@@ -46,6 +47,7 @@ public class SubscriptionWebSocketHandler implements WebSocketHandler {
         this.session = (ConcurrentWebSocketSessionDecorator) session;
         this.ID = session.getId();
         this.subscriptionService = (SubscriptionService) this.session.getAttributes().get(SessionAttributes.SUBSCRIPTION_SERVICE);
+        this.access = (SubscriptionAccess) this.session.getAttributes().get(SessionAttributes.ACCESS);
         this.format = (Format) this.session.getAttributes().get(SessionAttributes.FORMAT);
         this.origin = "GET " + session.getUri().getPath();
         this.fields = (List<String>) this.session.getAttributes().get(SessionAttributes.FIELDS);
@@ -140,6 +142,18 @@ public class SubscriptionWebSocketHandler implements WebSocketHandler {
     protected void ping() throws IOException {
         PingMessage pingMessage = new PingMessage();
         session.sendMessage(pingMessage);
+    }
+
+    /**
+     * Closes the connection if the user may no longer have this subscription.
+     */
+    protected void checkAccess() {
+        try {
+            access.require();
+        } catch (Exception e) {
+            logError(e);
+            close(ErrorCode.of(e).closeStatus(ErrorCode.message(e)));
+        }
     }
 
     protected void closeSession(CloseStatus closeStatus) throws IOException {

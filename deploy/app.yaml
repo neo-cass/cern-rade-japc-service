@@ -54,6 +54,16 @@ spec:
                 secretKeyRef:
                   name: rade-services-japc-admin-sso
                   key: SSO_CLIENT_SECRET
+            - name: SUBSCRIBER_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: rade-services-japc-subscriber
+                  key: SUBSCRIBER_USERNAME
+            - name: SUBSCRIBER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: rade-services-japc-subscriber
+                  key: SUBSCRIBER_PASSWORD
           resources:
             requests:
               cpu: 250m

@@ -1,0 +1,31 @@
+# 8. Every subscription runs under one service account
+
+Status: accepted
+
+## Context
+
+JAPC shares one subscription between all clients of the same parameter and selector, and the token of the first
+subscriber is the one that sticks. A client without RBAC could therefore receive data that another client's token had
+subscribed to.
+
+## Decision
+
+- Every subscription starts under the session of the service account (`service-properties.rbac.subscriber`, a CERN
+  service account whose password is in an OpenShift secret). The session is logged in like an explicit login and renewed
+  like any other, by `RbacGateway` and `RbacSession`. GET and PUT keep running as the user.
+- Before a client joins, `SubscriptionAccess` asks RBAC whether the user's own token may subscribe to the device and
+  property (`RbacGateway.isAuthorized`, operation `SUBSCRIBE`, checking policy `LENIENT`). If not, the handshake is
+  refused with 403 and RBAC error 5002 and nothing is subscribed. There is no fallback to the user's token.
+- The RBAC client caches each answer per token, device and property for the token lifetime. See
+  [ADR 7](0007-stateless-rbac-tokens.md) for the checks while the subscription is open.
+- Each join and re-check logs user, parameter, selector and result: devices only see the service account, so this log is
+  the record of who received the data.
+- Without a configured account (local development, tests) subscriptions start without a token.
+- Device owners grant the account's role `monitor` only, on the role alone: a rule that also restricts location or
+  application would refuse the pod.
+
+## Consequences
+
+- Protected devices need a `monitor` rule for the subscriber role; without it the subscription fails with an RBAC error.
+- A removed role is noticed at the next token renewal, at most one token lifetime later.
+- The account's master token lives 365 days: a pod that runs longer must be restarted.

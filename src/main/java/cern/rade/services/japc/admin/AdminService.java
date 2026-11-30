@@ -2,13 +2,14 @@ package cern.rade.services.japc.admin;
 
 import cern.rade.services.japc.admin.view.ServiceInfoView;
 import cern.rade.services.japc.admin.view.SessionView;
+import cern.rade.services.japc.admin.view.SubscriptionGroupView;
 import cern.rade.services.japc.rbac.RbacProperties;
 import cern.rade.services.japc.rbac.RbacSessionRegistry;
 import cern.rade.services.japc.rbac.gateway.RbacGateway;
 import cern.rade.services.japc.stats.ClientRequests;
 import cern.rade.services.japc.stats.RequestMetrics;
 import cern.rade.services.japc.subscription.SubscriptionInfo;
-import cern.rade.services.japc.subscription.SubscriptionRegistry;
+import cern.rade.services.japc.subscription.OpenSubscriptions;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.stereotype.Service;
@@ -19,6 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * What the admin panel shows and can change.
@@ -27,14 +29,14 @@ import java.util.List;
 public class AdminService {
     private static final String UNKNOWN_VERSION = "unknown";
     private final RbacSessionRegistry sessions;
-    private final SubscriptionRegistry subscriptions;
+    private final OpenSubscriptions subscriptions;
     private final RequestMetrics requestMetrics;
     private final RbacProperties properties;
     private final RbacGateway gateway;
     private final ObjectProvider<BuildProperties> buildProperties;
     private final Clock clock;
 
-    public AdminService(RbacSessionRegistry sessions, SubscriptionRegistry subscriptions, RequestMetrics requestMetrics,
+    public AdminService(RbacSessionRegistry sessions, OpenSubscriptions subscriptions, RequestMetrics requestMetrics,
                         RbacProperties properties, RbacGateway gateway, ObjectProvider<BuildProperties> buildProperties,
                         Clock clock) {
         this.sessions = sessions;
@@ -53,7 +55,7 @@ public class AdminService {
                 gateway.environment(), properties.requiredRole(), properties.adminRole(),
                 properties.tokenLifetime().toString(), properties.sessionLifetime().toString(),
                 properties.sessionIdleTimeout().toString(), properties.sessionsPerUser(), sessions.list().size(),
-                subscriptions.subscriptions().size());
+                subscriptions.list().size());
     }
 
     /**
@@ -79,13 +81,26 @@ public class AdminService {
     }
 
     public List<SubscriptionInfo> subscriptions() {
-        return subscriptions.subscriptions().stream()
+        return subscriptions.list().stream()
                 .sorted(Comparator.comparing(SubscriptionInfo::openedAt).reversed())
                 .toList();
     }
 
+    /**
+     * The open subscriptions grouped by parameter and selector, the most shared first.
+     */
+    public List<SubscriptionGroupView> subscriptionGroups() {
+        return subscriptions.list().stream()
+                .collect(Collectors.groupingBy(s -> List.of(s.parameter(), s.selector()), Collectors.counting()))
+                .entrySet().stream()
+                .map(group -> new SubscriptionGroupView(group.getKey().get(0), group.getKey().get(1), group.getValue()))
+                .sorted(Comparator.comparingLong(SubscriptionGroupView::clients).reversed()
+                        .thenComparing(SubscriptionGroupView::parameter).thenComparing(SubscriptionGroupView::selector))
+                .toList();
+    }
+
     public boolean closeSubscription(String id) {
-        return subscriptions.closeSubscription(id);
+        return subscriptions.close(id);
     }
 
     public List<ClientRequests> clients() {
