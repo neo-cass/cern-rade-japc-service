@@ -94,6 +94,9 @@ These values are part of the published WebSocket contract (`docs/asyncapi.yml`):
 The CMW directory and RBAC environments are chosen by the CERN libraries (`-Dcmw.directory.env=…`, default PRO). CI
 uses `PRIVATE` with its own test servers.
 
+JAPC is started with `japc.default.wildcard.subscription.on=true` (set by `ParameterProvider.japc()` unless `-D` gives
+it), so that subscriptions accept wildcard selectors; selectors without a wildcard pass through unchanged.
+
 ## Tests
 
 `EndpointTest` runs only when `APP_URL` is set: `APP_URL` (e.g. `https://host/api/v1`), `SUB_URL`

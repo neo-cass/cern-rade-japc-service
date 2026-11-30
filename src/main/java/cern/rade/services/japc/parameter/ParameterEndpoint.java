@@ -13,6 +13,7 @@ import cern.rade.services.japc.format.NamedValue;
 import cern.rade.services.japc.security.RbacAuthentication;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 
 import java.util.List;
@@ -54,7 +56,7 @@ public class ParameterEndpoint {
             @RequestParam(value = "selector", required = false) String selector,
             @RequestParam(value = "fields", required = false) List<String> fields)
             throws ParameterException {
-        AcquiredParameterValue acquired = parameters.get(new ParameterAddress(device, property, field, selector), RbacAuthentication.required());
+        AcquiredParameterValue acquired = parameters.get(address(device, property, field, selector), RbacAuthentication.required());
         return ResponseEntity
                 .ok()
                 .headers(responseHeaders(acquired))
@@ -71,7 +73,7 @@ public class ParameterEndpoint {
             @RequestHeader(LabVIEWFormat.TYPE_DESCRIPTOR_HEADER) String typeDescriptor)
             throws ParameterException, CodecException {
         LVTypeDescriptor lvTypeDescriptor = LabVIEWFormat.matchDescriptor(LabVIEWFormat.typeDescriptorFromHeader(typeDescriptor), property, field);
-        ParameterAddress address = new ParameterAddress(device, property == null ? lvTypeDescriptor.getName() : property, field, selector);
+        ParameterAddress address = address(device, property == null ? lvTypeDescriptor.getName() : property, field, selector);
         AcquiredParameterValue acquired = parameters.get(address, RbacAuthentication.required());
         return ResponseEntity
                 .ok()
@@ -87,7 +89,7 @@ public class ParameterEndpoint {
             @RequestParam(value = "selector", required = false) String selector,
             @RequestBody ParameterValue value)
             throws ParameterException, CodecException {
-        parameters.set(new ParameterAddress(device, property, field, selector), ValueSource.of(value), RbacAuthentication.required());
+        parameters.set(address(device, property, field, selector), ValueSource.of(value), RbacAuthentication.required());
         return ResponseEntity.ok().build();
     }
 
@@ -101,7 +103,7 @@ public class ParameterEndpoint {
             @RequestBody LabVIEWBody body)
             throws ParameterException, CodecException {
         LabVIEWBody value = body.matching(property, field);
-        ParameterAddress address = new ParameterAddress(device, property == null ? value.name() : property, field, selector);
+        ParameterAddress address = address(device, property == null ? value.name() : property, field, selector);
         parameters.set(address, descriptor -> value.decode(descriptor.get()), RbacAuthentication.required());
         return ResponseEntity.ok().build();
     }
@@ -123,6 +125,15 @@ public class ParameterEndpoint {
             throw notFound(request);
         }
         throw new HttpMediaTypeNotSupportedException(request.getContentType() == null ? null : MediaType.parseMediaType(request.getContentType()), LABVIEW);
+    }
+
+    // Wildcards are resolved to several users by subscriptions only; a read or write needs one concrete cycle.
+    private static ParameterAddress address(String device, String property, String field, String selector) {
+        ParameterAddress address = new ParameterAddress(device, property, field, selector);
+        if (address.isWildcard()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Wildcard selectors are only supported for subscriptions");
+        }
+        return address;
     }
 
     private static NoHandlerFoundException notFound(HttpServletRequest request) {

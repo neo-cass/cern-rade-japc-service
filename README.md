@@ -3,7 +3,9 @@
 HTTP and WebSocket access to CERN accelerator device parameters through JAPC, for LabVIEW (RADE) and any other client.
 
 - `GET` / `PUT` `/api/v1/devices/{device}/{property}[/{field}]` reads and sets a parameter.
-- `wss://…/ws/v1/devices/{device}/{property}[/{field}]` subscribes to it.
+- `wss://…/ws/v1/devices/{device}/{property}[/{field}]` subscribes to it. The selector may be a wildcard
+  (`CPS.USER.*`, `CPS.USER.LHC1|CPS.USER.LHC2`), and every data frame names the selector it was acquired for.
+  `GET` and `PUT` take one concrete selector; a wildcard is a 400.
 - Bodies are JSON or LabVIEW flattened data, chosen by `Accept`, `Content-Type` or `Sec-WebSocket-Protocol`.
 - Every call runs with the caller's RBAC token. Log in once at `PUT /rbac/session`, then send `Rbac: Cached <id>`;
   or send an RBAC token you obtained yourself as `Rbac: Token <base64url(token)>` on every call, with no login.

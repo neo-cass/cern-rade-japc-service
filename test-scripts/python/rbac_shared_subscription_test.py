@@ -87,7 +87,7 @@ def receive_data(ws, count, timeout):
 
 def summary(frames):
     return ", ".join(
-        f"{f['type']} acq={f.get('acqStamp')}" if f.get("type") == "data" else f"error {f.get('code')}: {f.get('message')}"
+        f"{f['type']} selector={f.get('selector')!r} acq={f.get('acqStamp')}" if f.get("type") == "data" else f"error {f.get('code')}: {f.get('message')}"
         for f in frames
     )
 

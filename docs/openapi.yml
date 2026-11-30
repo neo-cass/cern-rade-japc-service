@@ -478,7 +478,9 @@ components:
       name: selector
       in: query
       required: false
-      description: JAPC cycle selector, e.g. `CPS.USER.ALL`. Omit for non-multiplexed devices.
+      description: |
+        JAPC cycle selector, e.g. `CPS.USER.ALL`. Omit for non-multiplexed devices.
+        A wildcard (`*` or `|`) is refused with 400 `5003`: only subscriptions accept it, see the [WebSocket API](/docs/websocket).
       schema:
         type: string
     fields:
@@ -615,7 +617,7 @@ components:
         |---|---|---|
         | 400 | 5000 | Value or selector rejected by the device (invalid argument, invalid request, bad setting value) |
         | 400 | 5001 | Body or `Lv-Type-Descriptor` cannot be decoded. For example: data not matching the descriptor, a marked descriptor with the wrong layout (discrete function that is not a 2D Array of DBL, enum set that is not a Cluster of uniquely labelled Boolean), an enum item name the JAPC enum does not have, an unsigned value out of range, or an enum or enum set sent when the service cannot obtain the JAPC enum type of the parameter (the message names the field, e.g. `JAPC descriptor with enum type required for field mode`) |
-        | 400 | 5003 | Malformed request, `Lv-Type-Descriptor` does not match the path, unknown field in `fields`, device, property or field name that is empty or contains `/`, `#` or a control character |
+        | 400 | 5003 | Malformed request, `Lv-Type-Descriptor` does not match the path, unknown field in `fields`, device, property or field name that is empty or contains `/`, `#` or a control character, or a wildcard selector (`*` or `|`) on a GET or PUT |
         | 401 | 5002 | No `Rbac` header, invalid `Rbac` header, failed login, expired or invalid token, unknown, revoked or expired cached id (cached RBAC session), or a login scheme (`Explicit`, `Kerberos`, `Oauth`) on any call but `PUT /rbac/session` |
         | 403 | 5002 | Token lacks the service's required RBAC role (or, for `/rbac/session`, the admin role as well), or RBAC access to the device denied |
         | 404 | 5000 | Device or property not found |

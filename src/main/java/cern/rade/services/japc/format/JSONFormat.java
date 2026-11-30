@@ -11,6 +11,9 @@ import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketMessage;
 
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
@@ -19,6 +22,7 @@ import java.util.Map;
  */
 public class JSONFormat extends Format {
     public static final String MEDIA_TYPE = MediaType.APPLICATION_JSON_VALUE;
+    private static final ObjectMapper JSON = JsonMapper.builder().build();
 
     @Override
     public MediaType mediaType() {
@@ -43,7 +47,8 @@ public class JSONFormat extends Format {
     @Override
     public WebSocketMessage<?> dataFrame(ParameterValue value, ValueHeader header, Map<String, Object> attributes) throws CodecException {
         String json = JSONCodec.encode(value);
-        return new TextMessage("{\"type\":\"data\",\"acqStamp\":" + header.getAcqStamp()
+        return new TextMessage("{\"type\":\"data\",\"selector\":" + JSON.writeValueAsString(selectorOf(header))
+                + ",\"acqStamp\":" + header.getAcqStamp()
                 + ",\"cycleStamp\":" + header.getCycleStamp()
                 + ",\"value\":" + json + "}");
     }

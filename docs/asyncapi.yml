@@ -8,7 +8,7 @@ info:
     Connection:
     1. Open a WebSocket to a channel address. Select the format with `Sec-WebSocket-Protocol`: `json` (default when absent) or `labview-variant`.
     2. The handshake fails with an HTTP error response, encoded as in the [REST API](/docs/rest), if there is no valid RBAC login with the required role (401/403), the path is not recognized (404), the RBAC user exceeds its rate limit or open subscription limit (429), the parameter cannot be subscribed or no first value arrives within 5 s.
-    3. The first message is the current value. Each further update is one message.
+    3. The first message is the current value. Each further update is one message. Every data message names the cycle `selector` it was acquired for, so one connection can carry the updates of several users (wildcard selector).
     4. Device errors are sent as error messages and the subscription continues. Fatal errors close the connection with a close code and the error message as reason (at most 123 bytes).
 
     | Close code | Error `code` | Meaning |
@@ -247,11 +247,14 @@ components:
       description: Text frame. Subprotocol `json`.
       payload:
         type: object
-        required: [type, acqStamp, cycleStamp, value]
+        required: [type, selector, acqStamp, cycleStamp, value]
         properties:
           type:
             type: string
             const: data
+          selector:
+            type: string
+            description: The cycle selector this value was acquired for, e.g. `CPS.USER.SFTPRO1`. Empty for a non-multiplexed parameter.
           acqStamp:
             $ref: '#/components/schemas/acqStamp'
           cycleStamp:
@@ -266,6 +269,7 @@ components:
       examples:
         - payload:
             type: data
+            selector: CPS.USER.SFTPRO1
             acqStamp: 1761742800000000000
             cycleStamp: 1761742799900000000
             value:
@@ -314,8 +318,10 @@ components:
         | 0 | U8 | `0x00` |
         | 1 | I64 | Acquisition stamp, ns since 1970-01-01T00:00:00Z |
         | 9 | I64 | Cycle stamp, ns since 1970-01-01T00:00:00Z |
-        | 17 | | LabVIEW flattened data |
+        | 17 | String | Selector the value was acquired for: I32 byte count, then UTF-8. Empty (count 0) for a non-multiplexed parameter |
+        | 21 + selector byte count | | LabVIEW flattened data |
 
+        The selector is a LabVIEW flattened string: read it with *Unflatten From String* (type: string) at byte offset 17 and feed the *rest of string* output to the data decoding.
         The data is described by the `Lv-Type-Descriptor` request header or, when absent, by the `Lv-Type-Descriptor` handshake response header.
 
         The descriptor can contain marked types, which LabVIEW cannot unflatten as they are: type code `0x60` is a discrete function (a 2D Array of DBL, 2 rows X and Y) and `0x61` an enum set (a Cluster of Boolean, one per item).
@@ -329,7 +335,8 @@ components:
           - {offset: 0, type: U8, value: '0x00'}
           - {offset: 1, type: I64, value: acqStamp}
           - {offset: 9, type: I64, value: cycleStamp}
-          - {offset: 17, type: flattened data, value: value}
+          - {offset: 17, type: String, value: selector}
+          - {offset: '21 + selector byte count', type: flattened data, value: value}
     labviewError:
       name: error
       title: LabVIEW error
@@ -352,8 +359,13 @@ components:
   schemas:
     selector:
       type: string
-      description: JAPC cycle selector. Omit for non-multiplexed devices.
-      examples: [CPS.USER.ALL]
+      description: |
+        JAPC cycle selector. Omit for non-multiplexed devices. A subscription also accepts a wildcard, resolved by JAPC to the matching timing users:
+        `*` in the last part (`CPS.USER.*`, `CPS.USER.SFT*`) and `|` to list several (`CPS.USER.LHC1|CPS.USER.LHC2`).
+        Each part must match `[A-Z]{3}\.[A-Z0-9_]{2,}\.[A-Z0-9_*]+`. The wildcard is resolved once, when the subscription starts, so a user added to the
+        domain later is not picked up until the client subscribes again. The first message is the first update from any of the resolved users;
+        each message names its user in `selector`.
+      examples: [CPS.USER.ALL, CPS.USER.SFT*]
     fields:
       type: string
       description: Comma-separated field names. Messages contain only these fields.

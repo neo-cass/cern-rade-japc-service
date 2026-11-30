@@ -1,5 +1,6 @@
 package cern.rade.services.japc.format;
 
+import cern.japc.core.Selector;
 import cern.japc.core.ValueHeader;
 import cern.japc.value.ParameterValue;
 import cern.rade.services.codec.CodecException;
@@ -68,6 +69,14 @@ public abstract class Format {
     }
 
     public void prepareSubscription(HttpServletRequest request, HttpHeaders responseHeaders, String property, String field, ParameterValue latest, Map<String, Object> attributes) throws CodecException {
+    }
+
+    /**
+     * @return the selector the value was acquired for; empty when the parameter is not multiplexed
+     */
+    protected static String selectorOf(ValueHeader header) {
+        Selector selector = header.getSelector();
+        return selector == null || selector.getId() == null ? "" : selector.getId();
     }
 
     public abstract WebSocketMessage<?> dataFrame(ParameterValue value, ValueHeader header, Map<String, Object> attributes) throws CodecException;

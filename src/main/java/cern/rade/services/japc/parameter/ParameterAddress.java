@@ -22,6 +22,13 @@ public record ParameterAddress(String device, String property, String field, Str
     }
 
     /**
+     * @return true if the selector names several timing users: {@code *} in the last part or {@code |} between parts
+     */
+    public boolean isWildcard() {
+        return selector.indexOf('*') >= 0 || selector.indexOf('|') >= 0;
+    }
+
+    /**
      * @return the full JAPC parameter name
      */
     public String parameterName() {

@@ -4,6 +4,7 @@ import cern.japc.core.AcquiredParameterValue;
 import cern.japc.core.Parameter;
 import cern.japc.core.ParameterException;
 import cern.japc.core.ParameterValueListener;
+import cern.japc.core.Selector;
 import cern.japc.core.SubscriptionHandle;
 import cern.japc.core.ValueHeader;
 import cern.japc.core.factory.MapParameterValueFactory;
@@ -39,6 +40,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -182,10 +184,11 @@ class ApiContractTest {
             return map;
         }
 
-        private static AcquiredParameterValue acquired(String name) {
+        private static AcquiredParameterValue acquired(String name, Selector selector) {
             ValueHeader header = (ValueHeader) stub(ValueHeader.class, (method, args) -> switch (method) {
                 case "getAcqStamp" -> 111L;
                 case "getCycleStamp" -> 222L;
+                case "getSelector" -> selector;
                 default -> null;
             });
             return (AcquiredParameterValue) stub(AcquiredParameterValue.class, (method, args) -> switch (method) {
@@ -199,22 +202,22 @@ class ApiContractTest {
         private static Parameter parameter(String name) {
             return (Parameter) stub(Parameter.class, (method, args) -> switch (method) {
                 case "getName" -> name;
-                case "getValue" -> acquired(name);
+                case "getValue" -> acquired(name, (Selector) args[0]);
                 case "setValue" -> {
                     SETS.add(new Set(name, (ParameterValue) args[1]));
                     yield null;
                 }
-                case "createSubscription" -> subscription(name, (ParameterValueListener) args[1]);
+                case "createSubscription" -> subscription(name, (Selector) args[0], (ParameterValueListener) args[1]);
                 default -> null;
             });
         }
 
-        private static SubscriptionHandle subscription(String name, ParameterValueListener listener) {
+        private static SubscriptionHandle subscription(String name, Selector selector, ParameterValueListener listener) {
             boolean[] monitoring = {false};
             return (SubscriptionHandle) stub(SubscriptionHandle.class, (method, args) -> switch (method) {
                 case "startMonitoring" -> {
                     monitoring[0] = true;
-                    listener.valueReceived(name, acquired(name));
+                    listener.valueReceived(name, acquired(name, selector));
                     yield null;
                 }
                 case "stopMonitoring" -> {
@@ -627,6 +630,20 @@ class ApiContractTest {
     }
 
     @Test
+    void wildcardSelectorsAreABadRequestForGetAndSet() throws Exception {
+        String rbac = user("wildcard2");
+        int sets = Stubs.SETS.size();
+        for (String selector : new String[]{"CPS.USER.*", "CPS.USER.SFT*", "CPS.USER.LHC1|CPS.USER.LHC2"}) {
+            String path = "/api/v1/devices/DEV2/Prop?selector=" + URLEncoder.encode(selector, StandardCharsets.UTF_8);
+            assertError(400, 5003, get(path).rbac(rbac));
+            assertError(400, 5003, put(path).rbac(rbac).json(SET_JSON));
+            assertStatus(400, get(path).rbac(rbac).descriptor(descriptorOf("Prop", "number")).accept(LABVIEW).send());
+        }
+        assertEquals(sets, Stubs.SETS.size());
+        assertStatus(200, get("/api/v1/devices/DEV/Prop?selector=CPS.USER.SFTPRO1").rbac(rbac).send());
+    }
+
+    @Test
     void invalidNamesAreABadRequest() throws Exception {
         assertError(400, 5003, get("/api/v1/devices/DEV/Prop%23x").rbac(user("names1")));
     }
@@ -714,7 +731,7 @@ class ApiContractTest {
     /**
      * Subscribes, checks that the first frame is the stub's data, and closes.
      */
-    private static void assertFirstFrameIsData(String path, String rbac) throws Exception {
+    private static JsonObject assertFirstFrameIsData(String path, String rbac) throws Exception {
         CompletableFuture<String> first = new CompletableFuture<>();
         WebSocket socket = open(path, rbac, new WebSocket.Listener() {
             @Override
@@ -729,10 +746,24 @@ class ApiContractTest {
             assertEquals("data", frame.get("type").getAsString());
             assertEquals(111, frame.get("acqStamp").getAsLong());
             assertEquals(1.5, frame.getAsJsonObject("value").getAsJsonObject("number").get("value").getAsDouble());
+            return frame;
         } finally {
             socket.sendClose(WebSocket.NORMAL_CLOSURE, "done");
             socket.abort();
         }
+    }
+
+    @Test
+    void everyDataFrameNamesItsSelector() throws Exception {
+        String rbac = user("selector1");
+        assertEquals("", assertFirstFrameIsData("/ws/v1/devices/DEV/Prop", rbac).get("selector").getAsString());
+        assertEquals("CPS.USER.SFTPRO1", assertFirstFrameIsData("/ws/v1/devices/DEV/Prop?selector=CPS.USER.SFTPRO1", rbac).get("selector").getAsString());
+    }
+
+    @Test
+    void subscriptionsAcceptWildcardSelectors() throws Exception {
+        JsonObject frame = assertFirstFrameIsData("/ws/v1/devices/DEV/Prop?selector=CPS.USER.SFT*%7CCPS.USER.LHC1", user("wildcard1"));
+        assertEquals("CPS.USER.SFT*|CPS.USER.LHC1", frame.get("selector").getAsString());
     }
 
     @Test

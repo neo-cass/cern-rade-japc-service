@@ -22,6 +22,7 @@ import org.springframework.web.socket.BinaryMessage;
 import org.springframework.web.socket.WebSocketMessage;
 
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Map;
 
@@ -85,10 +86,13 @@ public class LabVIEWFormat extends Format {
     @Override
     public WebSocketMessage<?> dataFrame(ParameterValue value, ValueHeader header, Map<String, Object> attributes) throws CodecException {
         byte[] data = LVDataEncoder.encode(value, (LVTypeDescriptor) attributes.get(TYPE_DESCRIPTOR_ATTRIBUTE));
-        return new BinaryMessage(ByteBuffer.allocate(data.length + 17)
+        byte[] selector = selectorOf(header).getBytes(StandardCharsets.UTF_8);
+        return new BinaryMessage(ByteBuffer.allocate(data.length + selector.length + 21)
                 .put(DATA_MESSAGE)
                 .putLong(header.getAcqStamp())
                 .putLong(header.getCycleStamp())
+                .putInt(selector.length)
+                .put(selector)
                 .put(data)
                 .flip());
     }

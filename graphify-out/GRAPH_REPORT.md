@@ -1,17 +1,17 @@
 # Graph Report - japc-new  (2026-11-30)
 
 ## Corpus Check
-- 146 files · ~53,140 words
+- 147 files · ~53,930 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 15 file(s) not represented in the graph (top: (none) 5, .properties 2, .css 2)
 
 ## Summary
-- 2093 nodes · 4637 edges · 151 communities (85 shown, 66 thin omitted)
-- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 452 edges (avg confidence: 0.86)
+- 2112 nodes · 4730 edges · 165 communities (94 shown, 71 thin omitted)
+- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 467 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `1c91c109`
+- Built from commit: `b0f310a2`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -22,15 +22,15 @@
 - EndpointTest
 - security.md
 - Python Subscription Tests
+- RequestMetrics
 - Kubernetes Deployment
 - schemas
 - Log4j Config (A)
 - SecurityConfiguration.java
 - Log4j Config (B)
-- RbacSession
+- LoginType
 - labviewError
 - OpenAPI Operations
-- .select
 - RbacSession
 - Message Payload Schema
 - SubscriptionHandshakeInterceptor.java
@@ -44,23 +44,23 @@
 - OpenShift Route (B)
 - jakarta.servlet.http.HttpServletRequest
 - WebSocket Channel Bindings
-- info
+- cern.rbac.common.MasterToken
 - GitLab CI Pipeline
 - org.springframework.http.HttpHeaders
 - org.junit.jupiter.api.Test
-- TokenValidationCache
+- .validate
 - Prod Config
 - admin.js
 - AsyncAPI Components
 - cern.japc.value.ParameterValue
 - OTLP Export Config
 - ParameterAddress
-- org.springframework.security.core.GrantedAuthority
+- cern.rbac.common.RbaToken
 - SubscriptionService
 - Stubs
 - LabVIEW Descriptor Channels
 - Monitoring links
-- RbacSessionRegistry
+- RbacSession
 - RbacOidcUserService.java
 - Deploy Environments
 - Smoke Tests & CI Rules
@@ -87,7 +87,7 @@
 - Tracing & OTLP Logging
 - CERN SSO for the admin panel
 - jsonData
-- RbacSession.java
+- RbacSessionEndpointTest.java
 - targets
 - CI Tool Variables
 - Remote probe (down alert)
@@ -101,59 +101,69 @@
 - Redocly Lint
 - Actuator Exposure
 - Metrics Export
-- RbacHeaderFilterTest.java
 - Session Attributes
 - Format
 - RADE JAPC service home page
 - .of
-- RbacCredentials
-- labviewData
+- .login
+- .adminFilterChain
 - org.slf4j.Logger
 - ParameterServiceTest
 - README.md
 - 5. State in memory, one replica
-- RequestInterceptor.java
+- jakarta.servlet.http.HttpServletRequest
 - RbacHeaderFilter.java
-- .login
+- LabVIEWConverterTest
 - ParameterEndpoint.java
-- CachedLogin
+- Update
 - 6. API versions in the path, unversioned prefix means latest
-- Decision
-- 1. RBAC login through the `Rbac` header and cached sessions
+- RbacCredentials
+- Architecture
 - 4. One error model for REST and WebSocket
 - RADE JAPC admin page
 - How to add an endpoint
+- jsonData
 - RbacSession
+- jsonError
 - Configuration reference
+- selector
 - Security
-- SubscriptionWebSocketHandler.java
+- Minimum code
 - value
+- subprotocol
+- 7. `Rbac: Token` is stateless
+- errorCode
 - org.springframework.context.annotation.Configuration
+- fields
+- LvTypeDescriptor
 - SubscriptionWebSocketConfigurator.java
+- LvTypeDescriptorOptional
+- HttpInputMessage
+- properties
 
 ## God Nodes (most connected - your core abstractions)
 1. `RbacSession` - 65 edges
-2. `ApiContractTest` - 58 edges
+2. `ApiContractTest` - 61 edges
 3. `RbacProperties` - 39 edges
 4. `EndpointTest` - 34 edges
 5. `RbacGateway` - 30 edges
 6. `RbacHeaderFilterTest` - 29 edges
 7. `RbacSessionRegistry` - 28 edges
-8. `ParameterAddress` - 27 edges
-9. `LoginType` - 27 edges
-10. `SubscriptionService` - 26 edges
+8. `LoginType` - 27 edges
+9. `SubscriptionService` - 26 edges
+10. `SubscriptionWebSocketHandler` - 26 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Tests` --references--> `EndpointTest`  [INFERRED]
-  docs/configuration.md → src/test/java/cern/rade/services/japc/EndpointTest.java
-- `Not required for SSO itself` --references--> `InactiveSessionFilter`  [INFERRED]
-  docs/sso_setup.md → src/main/java/cern/rade/services/japc/security/InactiveSessionFilter.java
 - `RBAC: `service-properties.rbac` (`RbacProperties`)` --references--> `RbacProperties`  [INFERRED]
   docs/configuration.md → src/main/java/cern/rade/services/japc/rbac/RbacProperties.java
 - `Subscriptions: `service-properties.subscription` (`SubscriptionProperties`)` --references--> `SubscriptionProperties`  [INFERRED]
   docs/configuration.md → src/main/java/cern/rade/services/japc/subscription/SubscriptionProperties.java
-- `Where things are` --references--> `ApiContractTest`  [INFERRED]
-  README.md → src/test/java/cern/rade/services/japc/ApiContractTest.java
+- `Tests` --references--> `EndpointTest`  [INFERRED]
+  docs/configuration.md → src/test/java/cern/rade/services/japc/EndpointTest.java
+- `Not required for SSO itself` --references--> `InactiveSessionFilter`  [INFERRED]
+  docs/sso_setup.md → src/main/java/cern/rade/services/japc/security/InactiveSessionFilter.java
+- `Packages` --references--> `Format`  [INFERRED]
+  docs/architecture.md → src/main/java/cern/rade/services/japc/format/Format.java
 
 ## Import Cycles
 - None detected.
@@ -162,11 +172,11 @@
 - **MONIT observability pipeline (OTLP export, data sources, alert rules)** — deploy_monit_readme_otlp_export, deploy_monit_readme_monit_tenant_rade, deploy_monit_readme_ds_monit_metrics, deploy_monit_readme_ds_monit_logs, deploy_monit_readme_alert_rules, deploy_monit_readme_snow_alert_routing [EXTRACTED 0.95]
 - **Admin panel tabs** — src_main_resources_web_admin_index_service_info_tab, src_main_resources_web_admin_index_rbac_sessions_tab, src_main_resources_web_admin_index_subscriptions_tab, src_main_resources_web_admin_index_clients_tab [EXTRACTED 1.00]
 
-## Communities (151 total, 66 thin omitted)
+## Communities (165 total, 71 thin omitted)
 
-### Community 0 - "org.springframework.context.annotation.Bean"
-Cohesion: 0.12
-Nodes (5): RbacLogin, RbacLoginService, RbacConfiguration, RbacProperties, RbacPropertiesTest
+### Community 2 - "org.springframework.http.ResponseEntity"
+Cohesion: 0.14
+Nodes (3): AdminEndpoint, RbacSessionEndpoint, SessionInfoView
 
 ### Community 3 - "EndpointTest"
 Cohesion: 0.13
@@ -174,19 +184,23 @@ Nodes (9): Health, Observing, Operations, Recurring maintenance, Release, Runboo
 
 ### Community 4 - "security.md"
 Cohesion: 0.36
-Nodes (4): 7. `Rbac: Token` is stateless, Consequences, Context, Decision
+Nodes (4): 1. RBAC login through the `Rbac` header and cached sessions, Consequences, Context, Decision
 
 ### Community 5 - "Python Subscription Tests"
 Cohesion: 0.08
 Nodes (13): describe_rejection(), field_value(), load_rbac_header(), main(), receive_data(), rest(), rest_get(), Result (+5 more)
+
+### Community 6 - "RequestMetrics"
+Cohesion: 0.12
+Nodes (9): API paths, Client, ClientRequests, Operation, GET, SET, SUBSCRIBE, RequestMetrics (+1 more)
 
 ### Community 7 - "Kubernetes Deployment"
 Cohesion: 0.06
 Nodes (35): env, image, livenessProbe, name, ports, readinessProbe, resources, startupProbe (+27 more)
 
 ### Community 8 - "schemas"
-Cohesion: 0.06
-Nodes (34): description, format, type, schemas, description, format, type, description (+26 more)
+Cohesion: 0.22
+Nodes (9): description, format, type, schemas, description, format, type, acqStamp (+1 more)
 
 ### Community 9 - "Log4j Config (A)"
 Cohesion: 0.06
@@ -196,9 +210,9 @@ Nodes (33): ref, Console, OpenTelemetry, RollingFile, Configuration, Appenders, 
 Cohesion: 0.07
 Nodes (30): ref, Console, RollingFile, Configuration, Appenders, Loggers, properties, status (+22 more)
 
-### Community 12 - "RbacSession"
-Cohesion: 0.10
-Nodes (7): MeView, SessionView, RbacSession, Action, VoidAction, SessionInfoView, RbacOidcUser
+### Community 12 - "LoginType"
+Cohesion: 0.24
+Nodes (6): MeView, LoginType, EXPLICIT, KERBEROS, OAUTH, TOKEN
 
 ### Community 13 - "labviewError"
 Cohesion: 0.17
@@ -208,25 +222,21 @@ Nodes (12): labviewDescriptor, address, description, messages, parameters, title
 Cohesion: 0.08
 Nodes (28): $ref, default, description, operations, sendField, sendLabviewDescriptor, sendProperty, $ref (+20 more)
 
-### Community 16 - "RbacSession"
-Cohesion: 0.16
-Nodes (3): What protects what, RbacAuthentication, CapturingChain
-
 ### Community 17 - "Message Payload Schema"
 Cohesion: 0.10
 Nodes (21): $ref, $ref, $ref, payload, payload, type, properties, required (+13 more)
 
 ### Community 19 - "AdminService"
-Cohesion: 0.06
-Nodes (19): API paths, japc-new LS3 proposal, LSA and InCA, Open questions and risks, Shared subscriptions, Timing, AdminService, ServiceInfoView (+11 more)
+Cohesion: 0.14
+Nodes (5): AdminService, ServiceInfoView, SessionView, SubscriptionInfo, SubscriptionRegistry
 
 ### Community 20 - "x-close-codes"
-Cohesion: 0.20
-Nodes (10): x-close-codes, 1000, 1001, 1011, 4000, 4001, 4002, 4003 (+2 more)
+Cohesion: 0.10
+Nodes (20): info, description, title, version, x-close-codes, x-first-update-timeout-ms, x-idle-timeout-ms, x-ping-interval-ms (+12 more)
 
-### Community 23 - "RateLimiter"
-Cohesion: 0.20
-Nodes (4): Rate limits: `service-properties.rate-limit` (`RateLimitProperties`), RateLimiter, RateLimitProperties, RateLimiterTest
+### Community 24 - "org.springframework.http.MediaType"
+Cohesion: 0.15
+Nodes (3): What protects what, JSONConverter, LabVIEWConverter
 
 ### Community 25 - "OpenShift Route (A)"
 Cohesion: 0.09
@@ -237,24 +247,16 @@ Cohesion: 0.10
 Nodes (20): haproxy.router.openshift.io/rate-limit-connections, haproxy.router.openshift.io/rate-limit-connections.concurrent-tcp, haproxy.router.openshift.io/rate-limit-connections.rate-http, router.cern.ch/network-visibility, apiVersion, kind, app, metadata (+12 more)
 
 ### Community 28 - "WebSocket Channel Bindings"
-Cohesion: 0.14
-Nodes (20): labviewDescriptor, withFields, withoutFields, channelBindings, properties, required, type, ws (+12 more)
-
-### Community 29 - "info"
-Cohesion: 0.20
-Nodes (10): info, description, title, version, x-first-update-timeout-ms, x-idle-timeout-ms, x-ping-interval-ms, x-queue (+2 more)
+Cohesion: 0.23
+Nodes (14): labviewDescriptor, withFields, withoutFields, channelBindings, required, type, ws, type (+6 more)
 
 ### Community 30 - "GitLab CI Pipeline"
 Cohesion: 0.11
 Nodes (19): image, build_image, image, script, stage, tags, .gradle_job, before_script (+11 more)
 
 ### Community 32 - "org.junit.jupiter.api.Test"
-Cohesion: 0.08
-Nodes (8): When you change code, ApiContractTest, Call, WebSocket.Listener, ApiPathsTest, FormatConfigurationTest, RbacCredentialsTest, TestSessions
-
-### Community 34 - "TokenValidationCache"
-Cohesion: 0.16
-Nodes (4): TokenLogin, TokenValidationCache, MutableClock, TokenValidationCacheTest
+Cohesion: 0.07
+Nodes (9): Fields, ApiContractTest, Call, WebSocket.Listener, ApiPathsTest, FormatConfigurationTest, FieldsTest, RbacCredentialsTest (+1 more)
 
 ### Community 35 - "Prod Config"
 Cohesion: 0.14
@@ -269,40 +271,36 @@ Cohesion: 0.16
 Nodes (15): parameters, description, examples, $ref, description, examples, parameters, $ref (+7 more)
 
 ### Community 38 - "cern.japc.value.ParameterValue"
-Cohesion: 0.18
-Nodes (4): 3. Controller method, Wildcard selectors, LabVIEWValue, NamedValue
+Cohesion: 0.21
+Nodes (4): 3. Controller method, LabVIEWValue, NamedValue, Set
 
 ### Community 39 - "OTLP Export Config"
 Cohesion: 0.12
 Nodes (17): enabled, headers, otlp, step, url, Authorization, export, management (+9 more)
 
 ### Community 40 - "ParameterAddress"
-Cohesion: 0.19
+Cohesion: 0.23
 Nodes (3): ParameterAddress, ParameterService, ParameterAddressTest
 
-### Community 42 - "SubscriptionService"
-Cohesion: 0.14
-Nodes (3): SubscriptionService, Latest, Update
-
-### Community 43 - "Stubs"
-Cohesion: 0.21
-Nodes (3): Stubs, Handler, Set
+### Community 41 - "cern.rbac.common.RbaToken"
+Cohesion: 0.11
+Nodes (3): TokenLogin, TokenValidationCache, LocalRbacTokenSupport
 
 ### Community 44 - "LabVIEW Descriptor Channels"
-Cohesion: 0.13
-Nodes (15): asyncapi, $ref, channels, field, property, address, bindings, messages (+7 more)
+Cohesion: 0.12
+Nodes (18): $ref, field, property, address, bindings, messages, title, contentType (+10 more)
 
 ### Community 45 - "Monitoring links"
 Cohesion: 0.25
 Nodes (8): Alerts, Dashboards, Help, Logs, Metrics, Monitoring links, Probe, Service and cluster
 
-### Community 48 - "RbacSessionRegistry"
-Cohesion: 0.14
-Nodes (3): RbacSessionRegistry, RbacSessionRegistryTest, RbacSessionEndpointTest
+### Community 48 - "RbacSession"
+Cohesion: 0.07
+Nodes (8): CachedLogin, RbacHeaders, RbacSession, Action, VoidAction, RbacSessionRegistry, RbacSessionRegistryTest, RbacSessionEndpointTest
 
 ### Community 49 - "RbacOidcUserService.java"
-Cohesion: 0.15
-Nodes (3): ClientContext, RbacTokenSupport, RbacOidcUserService
+Cohesion: 0.12
+Nodes (3): RbacTokenSupport, RbacOidcUser, RbacOidcUserService
 
 ### Community 50 - "Deploy Environments"
 Cohesion: 0.14
@@ -319,10 +317,6 @@ Nodes (15): alias, command, entrypoint, name, test_war, after_script, extends, n
 ### Community 54 - "MONIT tenant rade"
 Cohesion: 0.19
 Nodes (15): Grafana alert rules (app not reporting, CPU, heap, rate limited, dropped updates, errors, pod restart), Data source: MONIT logs (OpenSearch), Data source: MONIT metrics, Data source: PaaS metrics, Grafana organization ticket, JAPC Grafana dashboard (deploy/grafana/japc-dashboard.json), JAPC service metrics (japc_*), MONIT Grafana (monit-grafana.cern.ch) (+7 more)
-
-### Community 55 - ".matching"
-Cohesion: 0.16
-Nodes (4): LabVIEWBody, LabVIEWBodyTest, LabVIEWConverterTest, HttpInputMessage
 
 ### Community 56 - "Docs & WAR Build"
 Cohesion: 0.14
@@ -344,17 +338,29 @@ Nodes (12): needs, artifacts, job, optional, publish_war, extends, needs, rules 
 Cohesion: 0.29
 Nodes (6): logging, config, admin-role, required-role, service-properties, rbac
 
+### Community 61 - "JSONFormat"
+Cohesion: 0.14
+Nodes (8): japc-new LS3 proposal, LSA and InCA, Open questions and risks, Shared subscriptions, Timing, Wildcard selectors, JSONFormat, DataFrameTest
+
+### Community 62 - "RbacHeaderFilterTest"
+Cohesion: 0.17
+Nodes (3): RbacHeaderFilterTest, CapturingChain, StubResponse
+
 ### Community 63 - "Server & SSL Config"
 Cohesion: 0.18
 Nodes (11): server, yaml, server, forward-headers-strategy, mime-mappings, port, servlet, ssl (+3 more)
 
+### Community 64 - "SubscriptionProperties"
+Cohesion: 0.13
+Nodes (8): 3. Stateless singleton services, constructor injection, typed configuration, Consequences, Context, Decision, Rate limits: `service-properties.rate-limit` (`RateLimitProperties`), RateLimitProperties, SubscriptionProperties, SubscriptionPropertiesTest
+
 ### Community 65 - "Override"
-Cohesion: 0.15
-Nodes (3): FailingLogin, FixedLogin, ServletOutputStream
+Cohesion: 0.10
+Nodes (6): WebSocket.Listener, RbacTokenSupport, RbacLogin, FailingLogin, FixedLogin, ServletOutputStream
 
 ### Community 68 - "Payload Fields"
-Cohesion: 0.13
-Nodes (15): payload, contentType, description, examples, name, $ref, title, jsonError (+7 more)
+Cohesion: 0.22
+Nodes (9): payload, acqStamp, code, cycleStamp, message, selector, source, status (+1 more)
 
 ### Community 69 - "Frame Layout Schema"
 Cohesion: 0.32
@@ -369,8 +375,8 @@ Cohesion: 0.25
 Nodes (8): .paas, before_script, image, stage, tags, variables, PROJECT, SERVER
 
 ### Community 72 - "RbacGateway"
-Cohesion: 0.11
-Nodes (11): RbacGateway, KerberosLogin, MasterTokenLogin, OauthLogin, LoginType, EXPLICIT, KERBEROS, OAUTH (+3 more)
+Cohesion: 0.14
+Nodes (7): RbacGateway, KerberosLogin, MasterTokenLogin, OauthLogin, RbacProperties, RbacSessionFactory, RbacPropertiesTest
 
 ### Community 73 - "Spring Profiles"
 Cohesion: 0.25
@@ -381,12 +387,12 @@ Cohesion: 0.29
 Nodes (8): otlp, export, management, logging, otlp, tracing, enabled, export
 
 ### Community 75 - "CERN SSO for the admin panel"
-Cohesion: 0.15
-Nodes (12): CERN SSO for the admin panel, Checking it, Configuration, Dependencies (`build.gradle.kts`), How it works, Minimum code, Not required for SSO itself, References (+4 more)
+Cohesion: 0.29
+Nodes (6): CERN SSO for the admin panel, Checking it, How it works, References, Troubleshooting, Values used by the team
 
 ### Community 76 - "jsonData"
-Cohesion: 0.12
-Nodes (16): components, messages, securitySchemes, contentType, description, examples, name, $ref (+8 more)
+Cohesion: 0.15
+Nodes (12): asyncapi, channels, components, messages, securitySchemes, description, in, name (+4 more)
 
 ### Community 78 - "targets"
 Cohesion: 0.17
@@ -437,48 +443,44 @@ Cohesion: 0.50
 Nodes (4): base-time-unit, enabled, export, metrics
 
 ### Community 95 - "Format"
-Cohesion: 0.29
-Nodes (5): 2. JSON and LabVIEW as interchangeable formats, Consequences, Context, Decision, Format
+Cohesion: 0.16
+Nodes (6): 2. JSON and LabVIEW as interchangeable formats, Consequences, Context, Decision, Format, Formats
 
 ### Community 98 - "RADE JAPC service home page"
 Cohesion: 0.14
 Nodes (15): Alert contact point monit-alarms, Alert routing to SNOW LabVIEW Support, RADE JAPC API docs landing page, asyncapi.yaml (AsyncAPI 3.1), openapi.yaml (OpenAPI 3.1), REST API (GET and SET), WebSocket API (subscriptions), RADE JAPC service home page (+7 more)
 
 ### Community 99 - ".of"
-Cohesion: 0.19
+Cohesion: 0.17
 Nodes (9): 4. A new error, ErrorCode, BAD_REQUEST, CODEC_ERROR, INTERNAL_ERROR, JAPC_ERROR, RATE_LIMITED, RBAC_ERROR (+1 more)
 
-### Community 100 - "RbacCredentials"
-Cohesion: 0.14
-Nodes (3): RbacCredentials, RbacLoginServiceTest, RbacLogin
-
-### Community 101 - "labviewData"
-Cohesion: 0.33
-Nodes (6): contentType, description, name, $ref, title, labviewData
+### Community 100 - ".login"
+Cohesion: 0.19
+Nodes (3): RbacLogin, RbacLoginServiceTest, RbacSession
 
 ### Community 102 - "org.slf4j.Logger"
-Cohesion: 0.09
-Nodes (11): A GET or SET request, A subscription, Architecture, External dependencies, Login, Packages, State, Two filter chains (+3 more)
+Cohesion: 0.18
+Nodes (4): Packages, ErrorHandler, InitialiseService, ParameterProvider
 
 ### Community 103 - "ParameterServiceTest"
-Cohesion: 0.18
+Cohesion: 0.24
 Nodes (4): ValueSource, ParameterServiceTest, Call, StubParameter
 
 ### Community 105 - "5. State in memory, one replica"
 Cohesion: 0.40
 Nodes (4): 5. State in memory, one replica, Consequences, Context, Decision
 
+### Community 107 - "RbacHeaderFilter.java"
+Cohesion: 0.19
+Nodes (3): RbacLoginService, InactiveSessionFilter, RbacHeaderFilter
+
 ### Community 111 - "6. API versions in the path, unversioned prefix means latest"
 Cohesion: 0.33
 Nodes (4): 6. API versions in the path, unversioned prefix means latest, Consequences, Context, Decision
 
-### Community 112 - "Decision"
-Cohesion: 0.40
-Nodes (4): 3. Stateless singleton services, constructor injection, typed configuration, Consequences, Context, Decision
-
-### Community 113 - "1. RBAC login through the `Rbac` header and cached sessions"
-Cohesion: 0.50
-Nodes (4): 1. RBAC login through the `Rbac` header and cached sessions, Consequences, Context, Decision
+### Community 113 - "Architecture"
+Cohesion: 0.29
+Nodes (7): A GET or SET request, A subscription, Architecture, External dependencies, Login, State, Two filter chains
 
 ### Community 114 - "4. One error model for REST and WebSocket"
 Cohesion: 0.40
@@ -489,40 +491,84 @@ Cohesion: 0.18
 Nodes (11): RADE JAPC admin page, admin.css, Clients tab (requests per RBAC user), common.css, RBAC sessions tab (cached logins, revoke), Service info tab, Subscriptions tab, Admin panel (/admin) (+3 more)
 
 ### Community 116 - "How to add an endpoint"
-Cohesion: 0.18
+Cohesion: 0.22
 Nodes (9): 1. Route, 2. Service method, 5. Tests, 6. Specification and documentation, Adding an API version, Before you start, Checklist, How to add an endpoint (+1 more)
+
+### Community 117 - "jsonData"
+Cohesion: 0.29
+Nodes (7): contentType, description, examples, name, $ref, title, jsonData
+
+### Community 142 - "jsonError"
+Cohesion: 0.29
+Nodes (7): contentType, description, examples, name, $ref, title, jsonError
 
 ### Community 143 - "Configuration reference"
 Cohesion: 0.22
 Nodes (9): Configuration reference, Environment variables, Fixed limits, Profiles, RBAC: `service-properties.rbac` (`RbacProperties`), Requests: `service-properties`, Server, Subscriptions: `service-properties.subscription` (`SubscriptionProperties`) (+1 more)
 
+### Community 144 - "selector"
+Cohesion: 0.33
+Nodes (7): fields, selector, properties, selector, description, examples, type
+
 ### Community 145 - "Security"
-Cohesion: 0.40
-Nodes (5): Known limitations, Model, Reporting a problem, Secrets, Security
+Cohesion: 0.22
+Nodes (6): Known limitations, Model, Reporting a problem, Secrets, Security, When you change code
+
+### Community 146 - "Minimum code"
+Cohesion: 0.33
+Nodes (6): Configuration, Dependencies (`build.gradle.kts`), Minimum code, Not required for SSO itself, Spring Security (`security/SecurityConfiguration.java`, admin filter chain), SSO → RBAC (`security/sso/`)
 
 ### Community 148 - "value"
 Cohesion: 0.40
 Nodes (5): value, description, properties, required, type
 
+### Community 149 - "subprotocol"
+Cohesion: 0.40
+Nodes (5): subprotocol, default, description, enum, type
+
+### Community 151 - "7. `Rbac: Token` is stateless"
+Cohesion: 0.50
+Nodes (4): 7. `Rbac: Token` is stateless, Consequences, Context, Decision
+
+### Community 153 - "errorCode"
+Cohesion: 0.50
+Nodes (4): description, enum, type, errorCode
+
+### Community 155 - "fields"
+Cohesion: 0.50
+Nodes (4): description, examples, type, fields
+
+### Community 156 - "LvTypeDescriptor"
+Cohesion: 0.50
+Nodes (4): description, format, type, LvTypeDescriptor
+
+### Community 159 - "LvTypeDescriptorOptional"
+Cohesion: 0.50
+Nodes (4): description, format, type, LvTypeDescriptorOptional
+
+### Community 161 - "properties"
+Cohesion: 0.67
+Nodes (3): properties, Lv-Type-Descriptor, Sec-WebSocket-Protocol
+
 ## Knowledge Gaps
 - **26 isolated node(s):** `GET`, `SET`, `SUBSCRIBE`, `EXPLICIT`, `KERBEROS` (+21 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 609 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **66 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 606 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **71 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `MONIT setup checklist` connect `README.md` to `Remote probe (down alert)`?**
-  _High betweenness centrality (0.054) - this node is a cross-community bridge._
+  _High betweenness centrality (0.050) - this node is a cross-community bridge._
 - **Are the 3 inferred relationships involving `ApiContractTest` (e.g. with `5. Tests` and `API paths`) actually correct?**
   _`ApiContractTest` has 3 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `GET`, `SET`, `SUBSCRIBE` to the rest of the system?**
   _26 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `org.springframework.context.annotation.Bean` be split into smaller, more focused modules?**
-  _Cohesion score 0.12121212121212122 - nodes in this community are weakly interconnected._
+- **Should `org.springframework.http.ResponseEntity` be split into smaller, more focused modules?**
+  _Cohesion score 0.13548387096774195 - nodes in this community are weakly interconnected._
 - **Why does `Remote probe (down alert)` connect `Remote probe (down alert)` to `README.md`, `MONIT tenant rade`?**
-  _High betweenness centrality (0.052) - this node is a cross-community bridge._
+  _High betweenness centrality (0.047) - this node is a cross-community bridge._
 - **Are the 6 inferred relationships involving `RbacProperties` (e.g. with `Decision` and `RBAC: `service-properties.rbac` (`RbacProperties`)`) actually correct?**
   _`RbacProperties` has 6 INFERRED edges - model-reasoned connections that need verification._
-- **Should `org.springframework.http.ResponseEntity` be split into smaller, more focused modules?**
-  _Cohesion score 0.1471264367816092 - nodes in this community are weakly interconnected._
+- **Should `EndpointTest` be split into smaller, more focused modules?**
+  _Cohesion score 0.1294871794871795 - nodes in this community are weakly interconnected._
