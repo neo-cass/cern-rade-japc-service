@@ -267,6 +267,7 @@ class ApiContractTest {
                 "--service-properties.rate-limit.requests-per-second-by-user.limited=1",
                 "--service-properties.rbac.subscriber.username=",
                 "--service-properties.rbac.subscriber.password=",
+                "--service-properties.rbac.subscriber.required=false",
                 "--service-properties.rate-limit.subscriptions-per-user=3",
                 "--service-properties.subscription.first-update-timeout=2s",
                 "--service-properties.subscription.ping-interval=200ms",

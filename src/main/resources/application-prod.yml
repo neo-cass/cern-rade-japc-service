@@ -14,6 +14,7 @@ service-properties:
     admin-role: "RADE-ADMIN"
     # Service account of every subscription, from the OpenShift secret rade-services-japc-subscriber.
     subscriber:
+      required: true
       username: ${SUBSCRIBER_USERNAME:}
       password: ${SUBSCRIBER_PASSWORD:}
     # Other settings and their defaults: see RbacProperties.

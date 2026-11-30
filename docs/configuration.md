@@ -37,9 +37,10 @@ OpenShift runs `prod,sso,monit` (`deploy/app.yaml`).
 |---|---|---|
 | `username` | none | Service account under which every subscription runs. Without it subscriptions start without a token. |
 | `password` | none | Its password. |
+| `required` | `false` | Refuse to start without username and password. `application-prod.yml` sets it to `true`. |
 
 `application-prod.yml` reads both from `SUBSCRIBER_USERNAME` and `SUBSCRIBER_PASSWORD`, which `deploy/app.yaml` takes from
-the OpenShift secret `rade-services-japc-subscriber`. The deployment requires that secret, so the pod does not start without it; without the variables the service starts without the subscriber account. The RBAC client
+the OpenShift secret `rade-services-japc-subscriber`. The deployment requires that secret, and with `prod` the service refuses to start without both variables; other profiles start without the subscriber account. The RBAC client
 caches each `isAuthorized` answer for `rbac.client.authorization.cache.expiry` (ms, set to the token lifetime unless `-D`
 gives it).
 
