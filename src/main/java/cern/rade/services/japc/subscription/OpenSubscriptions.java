@@ -3,17 +3,18 @@ package cern.rade.services.japc.subscription;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * All open subscriptions of the service, whichever feature serves them. This is what the admin panel, the metrics and
- * the per-user limit look at.
+ * All open subscriptions of the service, whichever feature serves them: each feature adds its registry. This is what
+ * the admin panel, the metrics and the per-user limit look at.
  */
 @Component
 public class OpenSubscriptions {
-    private final List<SubscriptionRegistry> registries;
+    private final List<SubscriptionRegistry> registries = new CopyOnWriteArrayList<>();
 
-    public OpenSubscriptions(List<SubscriptionRegistry> registries) {
-        this.registries = registries;
+    public void add(SubscriptionRegistry registry) {
+        registries.add(registry);
     }
 
     public List<SubscriptionInfo> list() {

@@ -176,7 +176,7 @@ The unversioned `/api` and `/ws` prefixes keep serving the latest version, today
 - [ ] **Account name length:** `rsjapcsubs` is 10 characters; confirm CERN accepts it for a service account before requesting it.
 - [ ] **Device owner rules:** every protected device class, including LSA and InCA virtual classes, needs a `monitor` rule for `RADE-SERVICES-JAPC-SUBSCRIBER`. Who asks the owners, and in which order?
 - [ ] **Wildcard property side effects:** confirm that with `japc.default.wildcard.subscription.on=true`, non-wildcard subscriptions, GET and PUT behave as before.
-- [ ] **timing-client token:** its own RDA3 `ClientService` reads XTIM devices. On STRICT (LHC) FECs every access needs a token; decide which token it uses (likely `rsjapcsubs`) and test one LHC domain.
+- [x] **timing-client token:** its own RDA3 `ClientService` reads XTIM devices. On STRICT (LHC) FECs every access needs a token. Decided: timing-client, REST reads and listeners alike, runs under the `rsjapcsubs` session, or without a token when no account is configured. Still to test: one LHC domain, once deployed.
 - [ ] **LSA subscriptions:** no update arrived in 15 s on `PR.dP_P_BGI/MomentumSpread`. Retest once the LSA servers run the LS3 baseline.
 - [ ] **InCA:** retest GET and subscribe on `T08.BLM101/Acquisition` once PS-INCA-SERVER runs the LS3 baseline.
 - [ ] **Remote error messages:** JAPC 9 fails to decode errors from pre-LS3 remote servers (`parameterName should not be null`), so users see "Error de-serializing the ErrorDto". Report to the JAPC team (japc-ext-remote).

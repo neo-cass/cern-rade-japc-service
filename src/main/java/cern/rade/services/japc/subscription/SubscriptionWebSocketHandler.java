@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * Streams the latest values of one subscription to one WebSocket client.
  */
-public class SubscriptionWebSocketHandler implements WebSocketHandler {
+public class SubscriptionWebSocketHandler implements SubscriptionConnection {
     private final Logger logger = LoggerFactory.getLogger(SubscriptionWebSocketHandler.class);
     private final long updateWaitMillis;
     protected ConcurrentWebSocketSessionDecorator session;
@@ -126,7 +126,8 @@ public class SubscriptionWebSocketHandler implements WebSocketHandler {
      * Stops the JAPC subscription and the sending thread. Safe to call more than once, e.g. when a dead connection is
      * cleaned up before, or without, the container reporting it closed.
      */
-    protected void release(CloseStatus closeStatus) {
+    @Override
+    public void release(CloseStatus closeStatus) {
         if (released.compareAndSet(false, true)) {
             sendService.shutdownNow();
             subscriptionService.stopSubscription();
@@ -139,7 +140,8 @@ public class SubscriptionWebSocketHandler implements WebSocketHandler {
         return false;
     }
 
-    protected void ping() throws IOException {
+    @Override
+    public void ping() throws IOException {
         PingMessage pingMessage = new PingMessage();
         session.sendMessage(pingMessage);
     }
@@ -147,7 +149,8 @@ public class SubscriptionWebSocketHandler implements WebSocketHandler {
     /**
      * Closes the connection if the user may no longer have this subscription.
      */
-    protected void checkAccess() {
+    @Override
+    public void checkAccess() {
         try {
             access.require();
         } catch (Exception e) {
@@ -156,15 +159,18 @@ public class SubscriptionWebSocketHandler implements WebSocketHandler {
         }
     }
 
-    protected void closeSession(CloseStatus closeStatus) throws IOException {
+    @Override
+    public void closeSession(CloseStatus closeStatus) throws IOException {
         session.close(closeStatus);
     }
 
-    protected String getId() {
+    @Override
+    public String getId() {
         return ID;
     }
 
-    protected SubscriptionInfo info() {
+    @Override
+    public SubscriptionInfo info() {
         Client client = (Client) session.getAttributes().get(SessionAttributes.CLIENT);
         return new SubscriptionInfo(ID, subscriptionService.getParameterName(), subscriptionService.getSelectorName(),
                 format.subprotocol(), client.user(), client.address(),

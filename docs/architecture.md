@@ -17,7 +17,8 @@ All under `cern.rade.services.japc`. One package per feature; a feature owns its
 |---|---|---|
 | (root) | Application entry point, route constants, static pages. | `InitialiseService`, `ApiPaths` |
 | `parameter` | GET and SET of a device parameter. | `ParameterEndpoint`, `ParameterService` |
-| `subscription` | WebSocket subscriptions on devices. | `SubscriptionHandshakeInterceptor`, `SubscriptionManager`, `SubscriptionAccess` |
+| `subscription` | WebSocket subscriptions on devices, and what every WebSocket feature shares: handshake, ping loop, the list of open subscriptions. | `SubscriptionHandshakeInterceptor`, `SubscriptionManager`, `SubscriptionAccess`, `OpenSubscriptions` |
+| `timing` | The timing system through timing-client: REST reads and WebSocket events, one encoder per format. | `TimingEndpoint`, `TimingConnection`, `TimingListeners`, `TimingGateway` |
 | `security` | Filter chains, `Rbac` header authentication, `/rbac/session`, SSO for the admin panel. | `SecurityConfiguration`, `RbacHeaderFilter` |
 | `rbac` | RBAC sessions, login schemes, the gateway to the CERN RBAC libraries. | `RbacSession`, `RbacLoginService`, `RbacGateway` |
 | `format` | Wire formats (JSON, LabVIEW) and content negotiation. | `Format`, `Formats` |
@@ -27,8 +28,8 @@ All under `cern.rade.services.japc`. One package per feature; a feature owns its
 | `admin` | Admin API behind the admin panel. | `AdminEndpoint`, `AdminService` |
 
 Dependencies point one way: controllers → services → `rbac` / JAPC. `format` and `error` are used by everything and
-depend on nothing but rade-codec. Only `RbacGateway` calls the CERN RBAC client; only `ParameterProvider` creates JAPC
-parameters.
+depend on nothing but rade-codec. Only `RbacGateway` calls the CERN RBAC client; only `TimingGateway` calls timing-client; only `ParameterProvider`
+creates JAPC parameters.
 
 ## A GET or SET request
 
@@ -57,6 +58,11 @@ parameters.
    renewed; Tomcat closes a connection from which nothing arrives within the idle timeout. See
    [ADR 7](adr/0007-stateless-rbac-tokens.md) and [ADR 8](adr/0008-subscriptions-under-one-service-account.md).
 5. Closing, by either side or by an admin, stops the JAPC subscription.
+
+A timing subscription reuses the handshake base class (`SubscriptionHandshake`) and `SubscriptionManager` with its own
+connection, `TimingConnection`. All clients of one domain and event share one timing-client listener (`TimingListeners`),
+added for the first client and removed with the last. Both managers register with `OpenSubscriptions`, so the per-user
+limit, the admin panel and the metrics see device and timing subscriptions together.
 
 ## Login
 

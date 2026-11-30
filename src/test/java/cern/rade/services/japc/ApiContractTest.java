@@ -21,10 +21,15 @@ import cern.rade.services.japc.rbac.RbacSession;
 import cern.rade.services.japc.rbac.RbacSessionRegistry;
 import cern.rade.services.japc.rbac.TestSessions;
 import cern.rade.services.japc.rbac.TestSessions.TestSession;
+import cern.rade.services.japc.timing.StubTimingGateway;
+import cern.rade.services.japc.timing.TimingEvent;
+import cern.rade.services.japc.timing.TimingGateway;
+import cern.timing.client.TimingValue;
 import cern.rade.services.japc.rbac.login.RbacCredentials;
 import cern.rade.services.japc.rbac.login.RbacLogin;
 import cern.rade.services.japc.security.RbacTokenSupport;
 import cern.rbac.common.RbaToken;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -57,6 +62,7 @@ import java.util.Base64;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -100,6 +106,7 @@ class ApiContractTest {
         static final List<Set> SETS = new CopyOnWriteArrayList<>();
         static final Map<String, AtomicInteger> STOPS = new ConcurrentHashMap<>();
         static final Map<String, AtomicInteger> STARTS = new ConcurrentHashMap<>();
+        static final StubTimingGateway TIMING = new StubTimingGateway();
         static final TestSession SUBSCRIBER = TestSessions.of("rsjapcsubs", "RADE-SERVICES-JAPC-SUBSCRIBER");
 
         record Set(String name, ParameterValue value) {
@@ -121,6 +128,12 @@ class ApiContractTest {
                 }
                 return parameter(name);
             };
+        }
+
+        @Bean
+        @Primary
+        public TimingGateway stubTimingGateway() {
+            return TIMING;
         }
 
         @Bean
@@ -254,6 +267,7 @@ class ApiContractTest {
                 "--service-properties.rate-limit.requests-per-second-by-user.limited=1",
                 "--service-properties.rbac.subscriber.username=",
                 "--service-properties.rbac.subscriber.password=",
+                "--service-properties.rate-limit.subscriptions-per-user=3",
                 "--service-properties.subscription.first-update-timeout=2s",
                 "--service-properties.subscription.ping-interval=200ms",
                 "--service-properties.max-request-body=1KB");
@@ -802,15 +816,17 @@ class ApiContractTest {
     /**
      * An open subscription whose first frame has arrived; {@code closed} completes with the close code the server sends.
      */
-    private record OpenSubscription(WebSocket socket, CompletableFuture<Integer> closed) {
+    private record OpenSubscription(WebSocket socket, CompletableFuture<Integer> closed, List<String> frames) {
     }
 
     private static OpenSubscription subscribe(String path, String rbac) throws Exception {
         CompletableFuture<Integer> closed = new CompletableFuture<>();
         CompletableFuture<String> first = new CompletableFuture<>();
+        List<String> frames = new CopyOnWriteArrayList<>();
         WebSocket socket = open(path, rbac, new WebSocket.Listener() {
             @Override
             public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+                frames.add(data.toString());
                 first.complete(data.toString());
                 webSocket.request(1);
                 return null;
@@ -823,7 +839,7 @@ class ApiContractTest {
             }
         });
         first.get(30, TimeUnit.SECONDS);
-        return new OpenSubscription(socket, closed);
+        return new OpenSubscription(socket, closed, frames);
     }
 
     @Test
@@ -858,6 +874,150 @@ class ApiContractTest {
         assertEquals(2, group.get("clients").getAsInt());
         first.socket().abort();
         second.socket().abort();
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Timing
+    // ---------------------------------------------------------------------------------------------------------------
+
+    private static JsonElement timing(String path) throws Exception {
+        HttpResponse<byte[]> response = get(path).rbac(user("timing" + path.hashCode())).send();
+        assertStatus(200, response);
+        assertTrue(header(response, "Content-Type").startsWith("application/json"), header(response, "Content-Type"));
+        return JsonParser.parseString(text(response));
+    }
+
+    @Test
+    void timingDomainsAndTheirUsersAndFields() throws Exception {
+        JsonArray domains = timing("/api/v1/timing/domains").getAsJsonArray();
+        assertTrue(domains.asList().stream().anyMatch(d -> d.getAsJsonObject().get("name").getAsString().equals("CPS")), domains.toString());
+        assertEquals("[{\"name\":\"LHC1\",\"number\":4},{\"name\":\"SFTPRO1\",\"number\":3}]", timing("/api/v1/timing/domains/CPS/users").toString());
+        assertEquals(2, timing("/api/v1/timing/domains/CPS/fields").getAsJsonArray().size());
+        JsonObject field = timing("/api/v1/timing/domains/CPS/fields/USER").getAsJsonObject();
+        assertEquals("ENUM", field.get("valueType").getAsString());
+        assertEquals("LHC1", field.getAsJsonArray("enumItems").get(0).getAsJsonObject().get("name").getAsString());
+        assertEquals("INT", timing("/api/v1/timing/domains/CPS/fields/BEAM_ID").getAsJsonObject().get("valueType").getAsString());
+    }
+
+    @Test
+    void timingValuesCarryTheirCycle() throws Exception {
+        JsonObject activeUsers = timing("/api/v1/timing/domains/CPS/active-users").getAsJsonObject();
+        assertEquals("CPS.USER.SFTPRO1", activeUsers.get("selector").getAsString());
+        assertEquals(1_000_000_000L, activeUsers.get("acqStamp").getAsLong());
+        assertEquals(2_000_000_000L, activeUsers.get("cycleStamp").getAsLong());
+        assertEquals("[\"LHC1\",\"SFTPRO1\"]", activeUsers.get("value").toString());
+
+        JsonObject superCycle = timing("/api/v1/timing/domains/CPS/supercycle").getAsJsonObject().getAsJsonObject("value");
+        assertEquals("CPS", superCycle.get("domain").getAsString());
+        assertEquals("SFTPRO1", superCycle.getAsJsonArray("normalCycles").get(0).getAsJsonObject().get("user").getAsString());
+        assertEquals("{\"SFTPRO1\":\"CPS_SFTPRO\"}", timing("/api/v1/timing/domains/CPS/lsa-cycles").getAsJsonObject().get("value").toString());
+    }
+
+    @Test
+    void timingXtimsBcdsBeamsAndSelectors() throws Exception {
+        JsonObject xtims = timing("/api/v1/timing/domains/CPS/xtims").getAsJsonObject();
+        assertEquals("XTIM.PX.SCY-CT", xtims.getAsJsonObject("startCycle").get("device").getAsString());
+        assertEquals("Acquisition", xtims.getAsJsonObject("startCycle").get("property").getAsString());
+        for (String path : new String[]{"/api/v1/timing/bcds/scheduled", "/api/v1/timing/bcds/scheduled?variant=sps-alone"}) {
+            JsonObject bcd = timing(path).getAsJsonObject();
+            assertEquals(7, bcd.get("id").getAsInt());
+            assertEquals(0, bcd.getAsJsonObject("domainOffsets").get("CPS").getAsInt());
+            assertEquals("CPS", bcd.getAsJsonObject("superCycles").getAsJsonObject("CPS").get("domain").getAsString());
+        }
+        assertEquals(1, timing("/api/v1/timing/bcds/loaded?variant=lei-alone").getAsJsonArray().size());
+        assertEquals("[\"LHC1\",\"SFTPRO\"]", timing("/api/v1/timing/cycles/5/beams").toString());
+
+        JsonObject concrete = timing("/api/v1/timing/selectors/CPS.USER.SFTPRO1").getAsJsonObject();
+        assertTrue(concrete.get("valid").getAsBoolean());
+        JsonObject wildcard = timing("/api/v1/timing/selectors/CPS.USER.*").getAsJsonObject();
+        assertEquals("[\"CPS.USER.LHC1\",\"CPS.USER.SFTPRO1\"]", wildcard.get("resolved").toString());
+        assertFalse(timing("/api/v1/timing/selectors/NOPE").getAsJsonObject().get("valid").getAsBoolean());
+    }
+
+    @Test
+    void unknownTimingThingsAreNotFoundAndBadVariantsAreBadRequests() throws Exception {
+        String rbac = user("timing404");
+        assertError(404, 5003, get("/api/v1/timing/domains/XYZ/users").rbac(rbac));
+        assertError(404, 5003, get("/api/v1/timing/domains/CPS/fields/NOPE").rbac(rbac));
+        assertError(404, 5003, get("/api/v1/timing/cycles/abc/beams").rbac(rbac));
+        assertError(400, 5003, get("/api/v1/timing/bcds/scheduled?variant=other").rbac(rbac));
+        assertError(404, 5003, get("/api/v1/timing/nothing").rbac(rbac));
+    }
+
+    @Test
+    void timingIsJsonOnlyAndFollowsTheApiVersionRules() throws Exception {
+        String rbac = user("timingjson");
+        assertStatus(406, get("/api/v1/timing/domains").rbac(rbac).accept(LABVIEW).send());
+        assertStatus(406, get("/api/timing/domains/CPS/active-users").rbac(rbac).accept(LABVIEW).send());
+        assertStatus(200, get("/api/timing/domains").rbac(rbac).send());
+        assertError(404, 5003, get("/api/v2/timing/domains").rbac(rbac));
+        assertLoginRequired(get("/api/v1/timing/domains"));
+        assertStatus(403, get("/api/v1/timing/domains").rbac(cached("other3", "OTHER")).send());
+    }
+
+    @Test
+    void timingEventsAreStreamedToEveryClientFromOneSharedListener() throws Exception {
+        int added = Stubs.TIMING.added(TimingEvent.ACTIVE_USERS);
+        int removed = Stubs.TIMING.removed(TimingEvent.ACTIVE_USERS);
+        OpenSubscription first = subscribe("/ws/v1/timing/domains/CPS/active-users", user("timingws1"));
+        OpenSubscription second = subscribe("/ws/timing/domains/CPS/active-users", user("timingws2"));
+        JsonObject frame = JsonParser.parseString(first.frames().get(0)).getAsJsonObject();
+        assertEquals("data", frame.get("type").getAsString());
+        assertEquals("CPS.USER.SFTPRO1", frame.get("selector").getAsString());
+        assertEquals(1_000_000_000L, frame.get("acqStamp").getAsLong());
+        assertEquals("[\"SFTPRO1\"]", frame.get("value").toString());
+        assertEquals(1, second.frames().size(), "a client that joins gets the last value");
+        assertEquals(added + 1, Stubs.TIMING.added(TimingEvent.ACTIVE_USERS), "one listener for both clients");
+
+        Stubs.TIMING.happen(TimingEvent.ACTIVE_USERS, new TimingValue<>(4000, 3000, 0, "CPS.USER.LHC1", false, Set.of("LHC1")));
+        await("both clients to get the new value", () -> first.frames().size() == 2 && second.frames().size() == 2);
+        assertEquals("CPS.USER.LHC1", JsonParser.parseString(second.frames().get(1)).getAsJsonObject().get("selector").getAsString());
+
+        first.socket().abort();
+        await("the first client to leave", () -> Stubs.TIMING.removed(TimingEvent.ACTIVE_USERS) == removed);
+        second.socket().sendClose(WebSocket.NORMAL_CLOSURE, "done");
+        await("the listener to be removed with the last client", () -> Stubs.TIMING.removed(TimingEvent.ACTIVE_USERS) == removed + 1);
+    }
+
+    @Test
+    void timingValuesWithAnExceptionAreSentAsErrorsAndTheClientStaysSubscribed() throws Exception {
+        OpenSubscription subscription = subscribe("/ws/v1/timing/domains/CPS/lsa-cycles", user("timingws3"));
+        Stubs.TIMING.happen(TimingEvent.LSA_CYCLES, new TimingValue<>(new IllegalStateException("no XTIM")));
+        await("the error frame", () -> subscription.frames().size() == 2);
+        JsonObject error = JsonParser.parseString(subscription.frames().get(1)).getAsJsonObject();
+        assertEquals("error", error.get("type").getAsString());
+        assertEquals(5000, error.get("code").getAsInt());
+        assertFalse(subscription.closed().isDone());
+        subscription.socket().abort();
+    }
+
+    @Test
+    void timingHandshakesAreRefusedLikeDeviceHandshakes() throws Exception {
+        String rbac = user("timingws4");
+        assertEquals(404, handshakeStatus("/ws/v1/timing/domains/XYZ/active-users", rbac, "json"));
+        assertEquals(404, handshakeStatus("/ws/v1/timing/domains/CPS/nothing", rbac, "json"));
+        assertEquals(404, handshakeStatus("/ws/v1/timing/domains/CPS", rbac, "json"));
+        assertEquals(404, handshakeStatus("/ws/v2/timing/domains/CPS/active-users", rbac, "json"));
+        assertEquals(406, handshakeStatus("/ws/v1/timing/domains/CPS/active-users", rbac, "labview-variant"));
+        assertEquals(400, handshakeStatus("/ws/v1/timing/domains/CPS/active-users", rbac, "xml"));
+        assertEquals(401, handshakeStatus("/ws/v1/timing/domains/CPS/active-users", null, "json"));
+        assertEquals(403, handshakeStatus("/ws/v1/timing/domains/CPS/active-users", cached("other4", "OTHER"), "json"));
+    }
+
+    @Test
+    void timingSubscriptionsCountTowardsTheUsersSubscriptionLimitAndShowInTheAdminPanel() throws Exception {
+        String rbac = user("timingws5");
+        OpenSubscription device = subscribe("/ws/v1/devices/DEV/Prop", rbac);
+        OpenSubscription timing = subscribe("/ws/v1/timing/domains/CPS/supercycle", rbac);
+        OpenSubscription another = subscribe("/ws/v1/devices/DEV/Prop?selector=CPS.USER.LIMIT", rbac);
+        assertEquals(429, handshakeStatus("/ws/v1/timing/domains/CPS/active-users", rbac, "json"));
+        assertEquals(429, handshakeStatus("/ws/v1/devices/DEV/Prop", rbac, "json"));
+
+        HttpResponse<byte[]> listed = get("/admin/api/subscriptions").rbac(cached("admin7", "ADMIN")).send();
+        assertTrue(text(listed).contains("timing/CPS/supercycle"), text(listed));
+        device.socket().abort();
+        timing.socket().abort();
+        another.socket().abort();
     }
 
     @Test

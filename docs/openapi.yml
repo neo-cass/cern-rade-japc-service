@@ -3,7 +3,10 @@ info:
   title: RADE JAPC REST API
   version: v1
   description: |
-    GET and SET of JAPC device parameters over HTTP.
+    GET and SET of JAPC device parameters over HTTP, and read access to the timing system.
+
+    Devices are FESA, LSA and InCA devices alike: JAPC looks each device up in the CERN controls configuration database,
+    so the same `/devices/{device}/{property}` routes serve all of them.
 
     | Media type | Format |
     |---|---|
@@ -44,6 +47,12 @@ tags:
     description: Access by device, property and optional field in the path.
   - name: LabVIEW descriptor
     description: Access by device in the path. Property and fields are taken from `Lv-Type-Descriptor`.
+  - name: Timing
+    description: |
+      The timing system, read through timing-client, under `/timing`. JSON only: a request for another format gets 406.
+      Live events are subscribed to over WebSocket, see the [WebSocket API](/docs/websocket). End-cycle and start-basic-period
+      events have no listener: subscribe to the devices that `/domains/{domain}/xtims` names instead.
+      A value that timing-client reports as an exception is a 502 error. The timing REST API itself is not proxied.
   - name: Admin
     description: |
       Admin API at `/admin/api`, used by the [admin panel](/admin). Needs the admin RBAC role, from the `Rbac` header
@@ -183,6 +192,267 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Set'
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+  /timing/domains:
+    get:
+      tags: [Timing]
+      operationId: timingDomains
+      summary: Timing domains
+      responses:
+        '200':
+          description: The timing domains.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TimingDomain'
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+  /timing/domains/{domain}/users:
+    parameters:
+      - $ref: '#/components/parameters/timingDomain'
+    get:
+      tags: [Timing]
+      operationId: timingUsers
+      summary: Users of a domain
+      description: The values of the domain's `USER` field, with their user numbers.
+      responses:
+        '200':
+          description: Users, ordered by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    name: {type: string, example: SFTPRO1}
+                    number: {type: integer}
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+  /timing/domains/{domain}/fields:
+    parameters:
+      - $ref: '#/components/parameters/timingDomain'
+    get:
+      tags: [Timing]
+      operationId: timingFields
+      summary: Fields of a domain
+      responses:
+        '200':
+          description: Fields, ordered by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TimingField'
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+  /timing/domains/{domain}/fields/{field}:
+    parameters:
+      - $ref: '#/components/parameters/timingDomain'
+      - name: field
+        in: path
+        required: true
+        schema:
+          type: string
+        example: USER
+    get:
+      tags: [Timing]
+      operationId: timingField
+      summary: A field of a domain
+      responses:
+        '200':
+          description: The field.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimingField'
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+  /timing/domains/{domain}/active-users:
+    parameters:
+      - $ref: '#/components/parameters/timingDomain'
+    get:
+      tags: [Timing]
+      operationId: timingActiveUsers
+      summary: Active users of a domain
+      responses:
+        '200':
+          description: The users that are in the supercycle, as the value of a timing value.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimingData'
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+  /timing/domains/{domain}/supercycle:
+    parameters:
+      - $ref: '#/components/parameters/timingDomain'
+    get:
+      tags: [Timing]
+      operationId: timingSuperCycle
+      summary: Supercycle of a domain
+      responses:
+        '200':
+          description: 'The supercycle (`value`: `TimingSuperCycle`), as a timing value.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimingData'
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+  /timing/domains/{domain}/lsa-cycles:
+    parameters:
+      - $ref: '#/components/parameters/timingDomain'
+    get:
+      tags: [Timing]
+      operationId: timingLsaCycles
+      summary: LSA cycle of each user
+      responses:
+        '200':
+          description: 'The LSA cycle name of each user (`value`: object user to LSA cycle), as a timing value.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimingData'
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+  /timing/domains/{domain}/xtims:
+    parameters:
+      - $ref: '#/components/parameters/timingDomain'
+    get:
+      tags: [Timing]
+      operationId: timingXtims
+      summary: XTIM devices of a domain
+      description: The device and property that publish each event, to subscribe to with `/ws/v1/devices/{device}/{property}`.
+      responses:
+        '200':
+          description: The XTIMs.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  startSuperCycle: {$ref: '#/components/schemas/TimingDevice'}
+                  startCycle: {$ref: '#/components/schemas/TimingDevice'}
+                  endCycle: {$ref: '#/components/schemas/TimingDevice'}
+                  startBasicPeriod: {$ref: '#/components/schemas/TimingDevice'}
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+  /timing/bcds/scheduled:
+    get:
+      tags: [Timing]
+      operationId: timingScheduledBcd
+      summary: Scheduled BCD
+      parameters:
+        - $ref: '#/components/parameters/timingVariant'
+      responses:
+        '200':
+          description: The scheduled BCD with its beams, their cycles with field values, and its supercycle per domain.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimingBcd'
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+  /timing/bcds/loaded:
+    get:
+      tags: [Timing]
+      operationId: timingLoadedBcds
+      summary: Loaded BCDs
+      parameters:
+        - $ref: '#/components/parameters/timingVariant'
+      responses:
+        '200':
+          description: The loaded BCDs, ordered by id.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TimingBcd'
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+  /timing/cycles/{id}/beams:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Cycle id.
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags: [Timing]
+      operationId: timingCycleBeams
+      summary: Beams of a cycle
+      description: Asks the timing REST API, so it fails with 502 when that is not reachable.
+      responses:
+        '200':
+          description: Beam names, ordered.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+  /timing/selectors/{selector}:
+    parameters:
+      - name: selector
+        in: path
+        required: true
+        description: A cycle selector or a wildcard selector, URL-encoded (`CPS.USER.*`, `CPS.USER.LHC1%7CCPS.USER.LHC2`).
+        schema:
+          type: string
+        example: CPS.USER.*
+    get:
+      tags: [Timing]
+      operationId: timingSelector
+      summary: Check a selector
+      description: Whether the selector is valid, and the selectors a wildcard stands for now.
+      responses:
+        '200':
+          description: The check.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  selector: {type: string}
+                  valid: {type: boolean, description: True if the selector resolves to at least one selector and all are valid}
+                  resolved:
+                    type: array
+                    items:
+                      type: string
         4XX:
           $ref: '#/components/responses/Error'
         5XX:
@@ -470,11 +740,9 @@ components:
       name: device
       in: path
       required: true
-      description: Device name. Must not match `v[0-9]+`. Like the property and field names, it must not contain `/`, `#` or control characters.
+      description: Device name. Like the property and field names, it must not contain `/`, `#` or control characters.
       schema:
         type: string
-        not:
-          pattern: '^v[0-9]+$'
       example: EXAMPLE.DEVICE
     property:
       name: property
@@ -492,6 +760,22 @@ components:
       schema:
         type: string
       example: current
+    timingDomain:
+      name: domain
+      in: path
+      required: true
+      description: Timing domain, one of the names from `/timing/domains`.
+      schema:
+        type: string
+      example: CPS
+    timingVariant:
+      name: variant
+      in: query
+      required: false
+      description: The BCD of the SPS or of the LEI running alone. Omit for the default.
+      schema:
+        type: string
+        enum: [sps-alone, lei-alone]
     selector:
       name: selector
       in: query
@@ -635,18 +919,18 @@ components:
         |---|---|---|
         | 400 | 5000 | Value or selector rejected by the device (invalid argument, invalid request, bad setting value) |
         | 400 | 5001 | Body or `Lv-Type-Descriptor` cannot be decoded. For example: data not matching the descriptor, a marked descriptor with the wrong layout (discrete function that is not a 2D Array of DBL, enum set that is not a Cluster of uniquely labelled Boolean), an enum item name the JAPC enum does not have, an unsigned value out of range, or an enum or enum set sent when the service cannot obtain the JAPC enum type of the parameter (the message names the field, e.g. `JAPC descriptor with enum type required for field mode`) |
-        | 400 | 5003 | Malformed request, `Lv-Type-Descriptor` does not match the path, unknown field in `fields`, device, property or field name that is empty or contains `/`, `#` or a control character, or a wildcard selector (`*` or `|`) on a GET or PUT |
+        | 400 | 5003 | Malformed request, unknown timing BCD `variant`, `Lv-Type-Descriptor` does not match the path, unknown field in `fields`, device, property or field name that is empty or contains `/`, `#` or a control character, or a wildcard selector (`*` or `|`) on a GET or PUT |
         | 401 | 5002 | No `Rbac` header, invalid `Rbac` header, failed login, expired or invalid token, unknown, revoked or expired cached id (cached RBAC session), or a login scheme (`Explicit`, `Kerberos`, `Oauth`) on any call but `PUT /rbac/session` |
         | 403 | 5002 | Token lacks the service's required RBAC role (or, for `/rbac/session`, the admin role as well), or RBAC access to the device denied (for a subscription: RBAC does not allow the user to subscribe) |
         | 404 | 5000 | Device or property not found |
-        | 404 | 5003 | Unknown route, or unknown session handle, user or subscription id in the admin API |
-        | 406 | 5003 | `Accept` not supported by the route |
+        | 404 | 5003 | Unknown route, unknown timing domain or field, or unknown session handle, user or subscription id in the admin API |
+        | 406 | 5003 | `Accept` not supported by the route, e.g. LabVIEW on a `/timing` route |
         | 413 | 5003 | Request body larger than the service accepts (16 MiB unless configured otherwise) |
         | 415 | 5003 | `Content-Type` not supported by the route |
         | 429 | 5005 | Rate limit of the RBAC user exceeded: requests per second (wait `Retry-After` seconds) or open subscriptions. On `PUT /rbac/session`, or on any call with `Rbac: Token`: too many failed logins or `Token` requests from the client's address (wait `Retry-After` seconds) |
         | 500 | 5001 | Value cannot be encoded in the requested format, e.g. a JAPC type LabVIEW cannot represent |
         | 500 | 5004 | Internal error. The message is always `Internal error`; the cause is in the service log |
-        | 502 | 5000 | Device or middleware error |
+        | 502 | 5000 | Device or middleware error, or a timing value that holds an exception |
         | 504 | 5000 | Device timeout |
       headers:
         Retry-After:
@@ -916,6 +1200,99 @@ components:
         lastUsed: {type: string, format: date-time}
         tokenExpiry: {type: string, format: date-time}
         sessionExpiry: {type: string, format: date-time, description: When the cached RBAC session can no longer be used}
+    TimingDomain:
+      type: object
+      properties:
+        name: {type: string, example: CPS}
+        cycling: {type: boolean}
+        superCycling: {type: boolean}
+        basicPeriodDurationMs: {type: integer}
+    TimingField:
+      type: object
+      properties:
+        name: {type: string}
+        valueType: {type: string, enum: [BOOLEAN, SHORT, INT, LONG, FLOAT, DOUBLE, ENUM]}
+        enumItems:
+          type: array
+          items:
+            type: object
+            properties:
+              name: {type: string}
+              value: {type: integer}
+    TimingData:
+      type: object
+      description: A timing value with its cycle, as in a WebSocket data frame (without `type`).
+      properties:
+        selector: {type: string, description: 'Name of the cycle the value belongs to, e.g. `CPS.USER.SFTPRO1`'}
+        acqStamp: {type: integer, format: int64, description: 'Acquisition stamp, ns since 1970-01-01T00:00:00Z'}
+        cycleStamp: {type: integer, format: int64, description: 'Cycle stamp, ns since 1970-01-01T00:00:00Z'}
+        value: {description: The data of the route or event}
+    TimingCycle:
+      type: object
+      properties:
+        name: {type: string}
+        cycleStamp: {type: integer, format: int64}
+        domain: {type: string}
+        beamName: {type: string}
+        beamId: {type: integer}
+        beamInstanceId: {type: integer}
+        user: {type: string}
+        durationBp: {type: integer, description: Duration in basic periods}
+        fieldValues:
+          type: object
+          description: Value of each field of the cycle, typed by the field.
+        beamStamp: {type: integer, format: int64, description: Only for a played cycle}
+    TimingSuperCycle:
+      type: object
+      properties:
+        domain: {type: string}
+        durationBp: {type: integer}
+        normalCycles:
+          type: array
+          items: {$ref: '#/components/schemas/TimingCycle'}
+        spareCycles:
+          type: array
+          items: {$ref: '#/components/schemas/TimingCycle'}
+        allCycles:
+          type: array
+          items: {$ref: '#/components/schemas/TimingCycle'}
+    TimingDevice:
+      type: object
+      properties:
+        device: {type: string, example: XTIM.PX.SCY-CT}
+        property: {type: string, example: Acquisition}
+    TimingBcd:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        editStampMs: {type: integer, format: int64}
+        domainOffsets:
+          type: object
+          additionalProperties: {type: integer}
+        beams:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: integer, format: int64}
+              name: {type: string}
+              offset: {type: integer}
+              cycles:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    cycle: {$ref: '#/components/schemas/TimingCycle'}
+                    offset: {type: integer}
+              spareBeams:
+                type: array
+                items:
+                  type: object
+        superCycles:
+          type: object
+          description: The supercycle of each domain, by domain name.
+          additionalProperties: {$ref: '#/components/schemas/TimingSuperCycle'}
     AdminSubscription:
       type: object
       description: An open WebSocket subscription, opened by the RBAC `user`. It closes when the user's RBAC session is revoked or ends, a `Token` expires, or RBAC refuses the user when the token is renewed.

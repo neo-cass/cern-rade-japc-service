@@ -3,11 +3,12 @@ info:
   title: RADE JAPC WebSocket API
   version: v1
   description: |
-    Subscriptions to JAPC device parameters over WebSocket. The server sends; client messages are ignored.
+    Subscriptions to JAPC device parameters, and to the events of the timing system, over WebSocket. The server sends; client messages are ignored.
+    Device parameters are FESA, LSA and InCA devices alike, all on the `/devices` channels.
 
     Connection:
-    1. Open a WebSocket to a channel address. Select the format with `Sec-WebSocket-Protocol`: `json` (default when absent) or `labview-variant`.
-    2. The handshake fails with an HTTP error response, encoded as in the [REST API](/docs/rest), if there is no valid RBAC login with the required role (401/403), the path is not recognized (404), RBAC does not allow the user to subscribe to the device and property (403, error `5002`), the RBAC user exceeds its rate limit or open subscription limit (429), the parameter cannot be subscribed or no first value arrives within 5 s.
+    1. Open a WebSocket to a channel address. Select the format with `Sec-WebSocket-Protocol`: `json` (default when absent) or `labview-variant`. Timing channels are `json` only: `labview-variant` is refused with 406.
+    2. The handshake fails with an HTTP error response, encoded as in the [REST API](/docs/rest), if there is no valid RBAC login with the required role (401/403), the path is not recognized, or names an unknown timing domain or event (404), RBAC does not allow the user to subscribe to the device and property (403, error `5002`), the RBAC user exceeds its rate limit or open subscription limit (429), the parameter cannot be subscribed or no first value arrives within 5 s.
     3. The first message is the current value. Each further update is one message. Every data message names the cycle `selector` it was acquired for, so one connection can carry the updates of several users (wildcard selector).
     4. Device errors are sent as error messages and the subscription continues. Fatal errors close the connection with a close code and the error message as reason (at most 123 bytes).
 
@@ -124,6 +125,66 @@ channels:
         $ref: '#/components/messages/labviewError'
     bindings:
       $ref: '#/components/channelBindings/withoutFields'
+  timingStartCycle:
+    address: /timing/domains/{domain}/start-cycle
+    title: Timing start of cycle
+    description: A cycle starts in the domain. `value` is the played cycle (`TimingCycle` of the REST API, with `beamStamp`).
+    parameters:
+      domain:
+        $ref: '#/components/parameters/timingDomain'
+    messages:
+      timingData:
+        $ref: '#/components/messages/timingData'
+      jsonError:
+        $ref: '#/components/messages/jsonError'
+  timingAcquisitionReady:
+    address: /timing/domains/{domain}/acquisition-ready
+    title: Timing acquisition ready
+    description: The data of a cycle can be acquired. `value` is the played cycle, as for `start-cycle`.
+    parameters:
+      domain:
+        $ref: '#/components/parameters/timingDomain'
+    messages:
+      timingData:
+        $ref: '#/components/messages/timingData'
+      jsonError:
+        $ref: '#/components/messages/jsonError'
+  timingActiveUsers:
+    address: /timing/domains/{domain}/active-users
+    title: Timing active users
+    description: The active users of the domain changed. `value` is the sorted list of user names.
+    parameters:
+      domain:
+        $ref: '#/components/parameters/timingDomain'
+    messages:
+      timingData:
+        $ref: '#/components/messages/timingData'
+      jsonError:
+        $ref: '#/components/messages/jsonError'
+  timingSupercycle:
+    address: /timing/domains/{domain}/supercycle
+    title: Timing supercycle
+    description: A supercycle starts in the domain. `value` is the supercycle (`TimingSuperCycle` of the REST API).
+    parameters:
+      domain:
+        $ref: '#/components/parameters/timingDomain'
+    messages:
+      timingData:
+        $ref: '#/components/messages/timingData'
+      jsonError:
+        $ref: '#/components/messages/jsonError'
+  timingLsaCycles:
+    address: /timing/domains/{domain}/lsa-cycles
+    title: Timing LSA cycles
+    description: The mapping of users to LSA cycles changed. `value` is an object from user to LSA cycle name.
+    parameters:
+      domain:
+        $ref: '#/components/parameters/timingDomain'
+    messages:
+      timingData:
+        $ref: '#/components/messages/timingData'
+      jsonError:
+        $ref: '#/components/messages/jsonError'
   labviewDescriptor:
     address: /devices/{device}
     title: LabVIEW descriptor
@@ -153,6 +214,41 @@ operations:
     summary: Field updates
     security:
       - $ref: '#/components/securitySchemes/Rbac'
+  sendTimingStartCycle:
+    action: send
+    channel:
+      $ref: '#/channels/timingStartCycle'
+    summary: Cycle starts
+    security:
+      - $ref: '#/components/securitySchemes/Rbac'
+  sendTimingAcquisitionReady:
+    action: send
+    channel:
+      $ref: '#/channels/timingAcquisitionReady'
+    summary: Acquisition ready
+    security:
+      - $ref: '#/components/securitySchemes/Rbac'
+  sendTimingActiveUsers:
+    action: send
+    channel:
+      $ref: '#/channels/timingActiveUsers'
+    summary: Active users
+    security:
+      - $ref: '#/components/securitySchemes/Rbac'
+  sendTimingSupercycle:
+    action: send
+    channel:
+      $ref: '#/channels/timingSupercycle'
+    summary: Supercycle starts
+    security:
+      - $ref: '#/components/securitySchemes/Rbac'
+  sendTimingLsaCycles:
+    action: send
+    channel:
+      $ref: '#/channels/timingLsaCycles'
+    summary: LSA cycle mapping
+    security:
+      - $ref: '#/components/securitySchemes/Rbac'
   sendLabviewDescriptor:
     action: send
     channel:
@@ -178,8 +274,11 @@ components:
         | `Token <base64url(token)>` | Serialized RBAC token the client obtained itself, sent on every request. Never cached or renewed. 401 if its signature is invalid or it has expired. |
       x-rbac-schemes: [Cached, Token]
   parameters:
+    timingDomain:
+      description: Timing domain, one of the names from `GET /api/v1/timing/domains` of the [REST API](/docs/rest). 404 if unknown.
+      examples: [CPS]
     device:
-      description: Device name. Must not match `v[0-9]+`. Like the property and field names, it must not contain `/`, `#` or control characters (400).
+      description: Device name. Like the property and field names, it must not contain `/`, `#` or control characters (400).
       examples: [EXAMPLE.DEVICE]
     property:
       description: Property name.
@@ -241,6 +340,36 @@ components:
               $ref: '#/components/schemas/LvTypeDescriptor'
         bindingVersion: 0.1.0
   messages:
+    timingData:
+      name: data
+      title: Timing data
+      contentType: application/json
+      description: |
+        Text frame, `json` only. The envelope of a JSON device data frame; `selector` is the name of the cycle the event belongs to.
+        Stamps are nanoseconds since the epoch. One listener per domain and event is shared by all clients, and a client that joins gets the last value at once.
+        A timing value that holds an exception is sent as an error message and the subscription continues. Timing connections count toward the limit of open subscriptions per user.
+      payload:
+        type: object
+        required: [type, selector, acqStamp, cycleStamp, value]
+        properties:
+          type:
+            type: string
+            const: data
+          selector:
+            type: string
+          acqStamp:
+            $ref: '#/components/schemas/acqStamp'
+          cycleStamp:
+            $ref: '#/components/schemas/cycleStamp'
+          value:
+            description: The data of the event, see the channel.
+      examples:
+        - payload:
+            type: data
+            selector: CPS.USER.SFTPRO1
+            acqStamp: 1761742800000000000
+            cycleStamp: 1761742799900000000
+            value: [LHC1, SFTPRO1]
     jsonData:
       name: data
       title: JSON data

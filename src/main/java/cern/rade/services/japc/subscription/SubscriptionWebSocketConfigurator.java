@@ -16,23 +16,30 @@ import org.springframework.web.socket.server.standard.ServletServerContainerFact
 @EnableWebSocket
 @EnableConfigurationProperties(SubscriptionProperties.class)
 public class SubscriptionWebSocketConfigurator implements WebSocketConfigurer {
-    private final SubscriptionManager subscriptionManager;
+    private final OpenSubscriptions openSubscriptions;
     private final SubscriptionHandshakeInterceptor handshakeInterceptor;
     private final SubscriptionProperties properties;
 
-    public SubscriptionWebSocketConfigurator(SubscriptionManager subscriptionManager,
+    public SubscriptionWebSocketConfigurator(OpenSubscriptions openSubscriptions,
                                              SubscriptionHandshakeInterceptor handshakeInterceptor,
                                              SubscriptionProperties properties) {
-        this.subscriptionManager = subscriptionManager;
+        this.openSubscriptions = openSubscriptions;
         this.handshakeInterceptor = handshakeInterceptor;
         this.properties = properties;
+    }
+
+    @Bean
+    public SubscriptionManager subscriptionManager() {
+        SubscriptionManager manager = new SubscriptionManager(properties, () -> new SubscriptionWebSocketHandler(properties.updateWaitTimeout()));
+        openSubscriptions.add(manager);
+        return manager;
     }
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
         //We intercept the HTTP handshake, so we can initialise the SubscriptionService
         //with the subscriber session and return the type descriptor as required.
-        registry.addHandler(subscriptionManager, ApiPaths.WS + ApiPaths.DEVICES + "/**", ApiPaths.WS_V1 + ApiPaths.DEVICES + "/**")
+        registry.addHandler(subscriptionManager(), ApiPaths.WS + ApiPaths.DEVICES + "/**", ApiPaths.WS_V1 + ApiPaths.DEVICES + "/**")
                 .addInterceptors(handshakeInterceptor);
     }
 

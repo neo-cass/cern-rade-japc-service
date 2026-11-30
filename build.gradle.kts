@@ -40,6 +40,8 @@ dependencies {
     implementation ("cern.japc:japc-ext-inca:17.0.0-SNAPSHOT")
     // Wildcard selectors (TimingWildcardSelectorResolver) and timing-client
     implementation ("cern.japc:japc-svc-timing:3.0.0-SNAPSHOT")
+    // The timing API (japc-svc-timing brings these in at run time only)
+    implementation ("cern.timing:timing-client:2.0.0-SNAPSHOT")
     implementation ("cern.accsoft.security:rbac-client:11.0.0-SNAPSHOT")
     implementation ("cern.accsoft.security:rbac-common:11.0.0-SNAPSHOT")
     implementation ("cern.accsoft.security:rbac-util:11.0.0-SNAPSHOT")

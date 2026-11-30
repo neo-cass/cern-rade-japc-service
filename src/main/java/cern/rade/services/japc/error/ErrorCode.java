@@ -11,6 +11,7 @@ import cern.rade.services.japc.ratelimit.RateLimitedException;
 import cern.rbac.client.authentication.AuthenticationException;
 import cern.rbac.common.authorization.AuthorizationException;
 import cern.rbac.common.TokenFormatException;
+import cern.timing.client.TimingException;
 import io.micrometer.core.instrument.Metrics;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -77,7 +78,7 @@ public enum ErrorCode {
                 || causedBy(e, AuthorizationException.class) || causedBy(e, SecurityException.class)) {
             return RBAC_ERROR;
         }
-        if (e instanceof ParameterException) {
+        if (e instanceof ParameterException || e instanceof TimingException) {
             return JAPC_ERROR;
         }
         if (e instanceof CodecException) {
@@ -117,7 +118,7 @@ public enum ErrorCode {
         if (causedBy(e, TimeoutException.class) || causedBy(e, java.util.concurrent.TimeoutException.class)) {
             return HttpStatus.GATEWAY_TIMEOUT;
         }
-        if (e instanceof ParameterException) {
+        if (e instanceof ParameterException || e instanceof TimingException) {
             return HttpStatus.BAD_GATEWAY;
         }
         if (e instanceof CodecException) {

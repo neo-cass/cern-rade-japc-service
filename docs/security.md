@@ -64,7 +64,9 @@ Accepted for now; each is a client-visible change that needs agreement with clie
 2. **Sessions are lost on restart.** Clients must log in again on 401.
 3. **RBAC tokens presented with `Token` are not bound to the sender's address** by this service. A leaked `Token`
    works from anywhere until it expires, and the service cannot revoke it: it keeps no session for it.
-4. **The login throttle is per address.** Clients behind one shared address share one allowance, and one of them
+4. **Timing connections are checked at the handshake only.** They carry public timing data, so a revoked session or an
+   expired `Token` does not close them. They need the user role, are rate-limited and count toward the subscription limit.
+5. **The login throttle is per address.** Clients behind one shared address share one allowance, and one of them
    failing repeatedly (a wrong password, an expired `Token`) blocks logins and `Token` requests (not calls with a
    cached id) for all of them for up to a minute.
 

@@ -6,6 +6,10 @@ HTTP and WebSocket access to CERN accelerator device parameters through JAPC, fo
 - `wss://…/ws/v1/devices/{device}/{property}[/{field}]` subscribes to it. The selector may be a wildcard
   (`CPS.USER.*`, `CPS.USER.LHC1|CPS.USER.LHC2`), and every data frame names the selector it was acquired for.
   `GET` and `PUT` take one concrete selector; a wildcard is a 400.
+- FESA, LSA and InCA devices all use these routes: JAPC finds each device's protocol from the controls configuration.
+- `GET /api/v1/timing/...` reads the timing system (domains, users, fields, supercycles, BCDs, beams) and
+  `wss://…/ws/v1/timing/domains/{domain}/{event}` streams its events (`start-cycle`, `acquisition-ready`, `active-users`,
+  `supercycle`, `lsa-cycles`). JSON only.
 - Bodies are JSON or LabVIEW flattened data, chosen by `Accept`, `Content-Type` or `Sec-WebSocket-Protocol`.
 - Every call runs with the caller's RBAC token, except that subscriptions run under one service account after RBAC
   has allowed the caller to subscribe (`docs/adr/0008-subscriptions-under-one-service-account.md`). Log in once at `PUT /rbac/session`, then send `Rbac: Cached <id>`;

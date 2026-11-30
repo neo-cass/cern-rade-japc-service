@@ -78,6 +78,7 @@ metrics, logs, probes and alerts: [monitoring_links.md](monitoring_links.md).
 | Subscription closes with 4002 | The user lost the role, or the RBAC session was revoked or ended, or a `Token` expired | The user subscribes again after logging in. |
 | 429 with code 5005 | Per-user rate or subscription limit | Check "Clients" in the admin panel. Fix the client, or set `requests-per-second-by-user.<user>`. |
 | 429 with code 5005 on `PUT /rbac/session`, or on any call with `Rbac: Token` | Too many failed logins or failed `Token` requests from that address | Wait a minute. A client with a wrong or expired password, or an expired `Token`, is retrying in a loop; find it in the log (401 lines from that address). |
+| 502 with code 5000 on a `/timing` route or event | timing-client could not read the XTIM devices or the timing REST API, or a timing value holds an exception | Check the XTIM device. On LHC front-ends they need a token, which timing-client takes from the subscriber account (`SUBSCRIBER_*`). |
 | 413 with code 5003 | Request body above `max-request-body` | Raise `service-properties.max-request-body` if the value is legitimate. |
 | 502 or 504 with code 5000 | Device, front-end or middleware problem | Not this service. Message carries the JAPC error; check the device. |
 | 500 with code 5004 | Bug | Find the ERROR with stack trace in the log at that time. Alert "Internal errors". |
