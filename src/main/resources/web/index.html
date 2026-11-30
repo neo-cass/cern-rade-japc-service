@@ -36,7 +36,7 @@
         </div>
     </header>
 
-    <p>Access to CERN accelerator device parameters through JAPC. GET and SET over HTTP, subscriptions over WebSocket, in JSON or LabVIEW variant format.</p>
+    <p>Access to CERN accelerator device parameters through JAPC, covering FESA, LSA and InCA devices. GET and SET over HTTP, subscriptions over WebSocket, in JSON or LabVIEW variant format. The timing system can also be read, in JSON only.</p>
 
     <h2>Status</h2>
     <span class="status" id="status" data-state="unknown"><span class="dot"></span><span id="status-text">Checking…</span></span>
@@ -45,12 +45,12 @@
     <div class="cards">
         <div class="card">
             <h3><a href="/docs/rest">REST API</a></h3>
-            <p class="muted">GET and SET at <code>/api/v1</code></p>
+            <p class="muted">GET and SET at <code>/api/v1/devices</code>, timing at <code>/api/v1/timing</code></p>
             <p><a href="/openapi.yaml">openapi.yaml</a></p>
         </div>
         <div class="card">
             <h3><a href="/docs/websocket">WebSocket API</a></h3>
-            <p class="muted">Subscriptions at <code>/ws/v1</code></p>
+            <p class="muted">Subscriptions at <code>/ws/v1/devices</code> and <code>/ws/v1/timing</code></p>
             <p><a href="/asyncapi.yaml">asyncapi.yaml</a></p>
         </div>
         <div class="card">
@@ -67,6 +67,7 @@
         <li>Send the returned <code>Rbac: Cached</code> header on every other request.</li>
         <li>Or skip the login and send <code>Rbac: Token &lt;base64url(token)&gt;</code>, an RBAC token you obtained yourself, on every request. No session is created, and the token is not renewed: get a new one once it expires.</li>
     </ol>
+    <p>Device owners: subscriptions run under the service account <code>rsjapcsubs</code>. A property whose RBAC access rules restrict Monitor ("Is Monitor" in CCDE) needs an access rule that allows the role <code>RADE-SERVICES-JAPC-SUBSCRIBER</code> the Monitor operation, for any location, with the access maps regenerated and reloaded. See the <a href="https://confluence.cern.ch/spaces/MW/pages/413495074/RBAC+User+Guide">RBAC User Guide</a>.</p>
     <p>The rade-admins group can use the <a href="/admin">admin panel</a>.</p>
 
     <h2>Contact</h2>
