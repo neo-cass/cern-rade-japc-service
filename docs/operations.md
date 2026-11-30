@@ -22,7 +22,7 @@ oc create secret generic rade-services-japc-subscriber -n rade-services --from-l
 ## Release
 
 1. Merge to the default branch; check staging (`test_deployed` runs `EndpointTest` against it).
-2. Tag the commit. The tag pipeline refuses `-SNAPSHOT` dependencies, builds, tests and builds the image.
+2. Tag the commit. The tag pipeline builds, tests and builds the image.
 3. Run `deploy_production` manually. It applies `deploy/app.yaml`, waits for the rollout, then points the production
    route at it. `smoke_production` checks `/readyz` and `/openapi.yaml`.
 4. The war is also published to the CBNG Maven repository (`publish_war`).
@@ -103,7 +103,7 @@ metrics, logs, probes and alerts: [monitoring_links.md](monitoring_links.md).
 | What | When | How |
 |---|---|---|
 | Dependencies (Spring Boot, CBNG, bucket4j, springdoc, OpenTelemetry appender) | At least yearly, and on security advisories | Update `build.gradle.kts`, run the tests, deploy a review app, run `EndpointTest`. |
-| CERN libraries (JAPC, CMW, RBAC) | With the dependency update, and when CERN announces the end of a version | Pinned in `build.gradle.kts`. Set them together to the current PRO versions; CI refuses a release with a floating `PRO`. |
+| CERN libraries (JAPC, CMW, RBAC) | With the dependency update, and when CERN announces the end of a version | Pinned in `build.gradle.kts`. Set them together to the current PRO versions. |
 | Images: Java base image (`Dockerfile`), CI images (`.gitlab-ci.yml`) | With the dependency update | Pinned by tag. A newer patch tag of the Java image brings security fixes: do not let it age. Move to the next Java LTS when CBNG and the CERN libraries support it. |
 | SSO client secret | When the Application Portal says it expires | Update the OpenShift secret, restart. |
 | Subscriber account password | When the account's password changes | Update `rade-services-japc-subscriber`, restart. |

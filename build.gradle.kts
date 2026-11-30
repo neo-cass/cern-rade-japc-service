@@ -9,8 +9,6 @@ plugins {
 }
 
 repositories {
-    // temporary until released to the CERN repo
-    mavenLocal()
     mavenCentral()
     // CERN LS3 baseline (Java 21, Spring 7) snapshots
     maven { url = uri("https://acc-repo-prod.cern.ch/repository/baseline") }
@@ -48,8 +46,8 @@ dependencies {
     implementation ("cern.cmw:cmw-data:11.0.0-SNAPSHOT")
     implementation ("cern.cmw:cmw-rda3:11.0.0-SNAPSHOT")
 
-    implementation ("cern.rade.services:codec:2.0.0-SNAPSHOT")
-    implementation ("cern.rade.services:common:2.0.0-SNAPSHOT")
+    implementation ("cern.rade.services:codec:1.1.1")
+    implementation ("cern.rade.services:common:1.1.0")
 
     //necessary for log4j2 yaml config file to work
 
