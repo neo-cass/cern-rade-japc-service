@@ -21,12 +21,14 @@ subscribed to.
 - Each join and re-check logs user, parameter, selector and result: devices only see the service account, so this log is
   the record of who received the data.
 - Without a configured account (local development, tests) subscriptions start without a token.
-- Device owners grant the account's role `monitor` only, on the role alone: a rule that also restricts location or
+- Device owners grant the account's role the Monitor operation only, on the role alone: a rule that also restricts location or
   application would refuse the pod.
 
 ## Consequences
 
-- Protected devices need a `monitor` rule for the subscriber role; without it the subscription fails with an RBAC error.
+- A property whose access rules restrict Monitor ("Is Monitor" in CCDE) needs an access rule allowing
+  `RADE-SERVICES-JAPC-SUBSCRIBER` the Monitor operation, then regenerated and reloaded access maps; without it the
+  subscription fails with an RBAC error.
 - A removed role is noticed at the next token renewal, at most one token lifetime later.
 - The account's master token is requested for the RBAC maximum, 365 days. When it expires the session logs in again with
   the account's password, so a long-running pod needs no restart. It stops working only if the password changes and the
