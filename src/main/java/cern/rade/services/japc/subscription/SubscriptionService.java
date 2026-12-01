@@ -92,6 +92,7 @@ public class SubscriptionService implements ParameterValueListener {
         try {
             update = valueQueue.poll(timeout, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             return false;
         }
         if (update == null){return false;}

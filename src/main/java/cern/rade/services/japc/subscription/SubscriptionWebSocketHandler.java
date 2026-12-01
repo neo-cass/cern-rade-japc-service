@@ -59,7 +59,7 @@ public class SubscriptionWebSocketHandler implements SubscriptionConnection {
     }
     private void iterativelySendData(){
         boolean sendHeldValue = true;
-        while(session.isOpen() && !Thread.currentThread().isInterrupted()){
+        while(session.isOpen() && !released.get() && !Thread.currentThread().isInterrupted()){
             boolean waitForUpdate = !sendHeldValue;
             sendHeldValue = false;
             try {
