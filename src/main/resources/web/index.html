@@ -58,16 +58,23 @@
             <p class="muted">Why and how the service was built</p>
             <p class="doi"><a href="https://doi.org/10.17181/x7kbq-qrv65">https://doi.org/<wbr>10.17181/x7kbq-qrv65</a></p>
         </div>
+        <div class="card">
+            <h3><a href="https://confluence.cern.ch/spaces/MTA/pages/829560639/RS-JAPC+RADE+JAPC+Service">Confluence</a></h3>
+            <p class="muted">Service overview and user guides for LabVIEW, Python and other clients</p>
+        </div>
     </div>
 
     <h2>Access</h2>
     <ol class="steps">
-        <li>Join the <a href="https://groups-portal.web.cern.ch/group/rade-services-japc-users">rade-services-japc-users</a> e-group. Only its members can use the service.</li>
-        <li>Log in once with <code>PUT /rbac/session</code>, sending <code>Rbac: Explicit</code>, <code>Rbac: Kerberos</code> or <code>Rbac: Oauth</code>.</li>
-        <li>Send the returned <code>Rbac: Cached</code> header on every other request.</li>
-        <li>Or skip the login and send <code>Rbac: Token &lt;base64url(token)&gt;</code>, an RBAC token you obtained yourself, on every request. No session is created, and the token is not renewed: get a new one once it expires.</li>
+        <li>Join the <a href="https://groups-portal.web.cern.ch/group/rade-services-japc-users">rade-services-japc-users</a> e-group. Only its members can use the service. Members of the MTA section already are; anyone else requests to join and rade-admins approve.</li>
+        <li>Send an <code>Rbac</code> header with every request, in one of two ways (header formats in the <a href="/docs/rest">REST API</a> docs):
+            <ul>
+                <li><strong>Session:</strong> log in once with <code>PUT /rbac/session</code>, sending <code>Rbac: Explicit</code>, <code>Rbac: Kerberos</code> or <code>Rbac: Oauth</code>. The response carries an <code>Rbac: Cached</code> header: send it on every other request.</li>
+                <li><strong>Token:</strong> skip the login and send <code>Rbac: Token &lt;base64url(token)&gt;</code>, an RBAC token you obtained yourself, on every request. No session is created, and the token is not renewed: get a new one once it expires.</li>
+            </ul>
+        </li>
     </ol>
-    <p>Device owners: subscriptions run under the service account <code>rsjapcsubs</code>. A property whose RBAC access rules restrict Monitor ("Is Monitor" in CCDE) needs an access rule that allows the role <code>RADE-SERVICES-JAPC-SUBSCRIBER</code> the Monitor operation, for any location, with the access maps regenerated and reloaded. See the <a href="https://confluence.cern.ch/spaces/MW/pages/413495074/RBAC+User+Guide">RBAC User Guide</a>.</p>
+    <p><strong>Device owners:</strong> subscriptions run under the service account <code>rsjapcsubs</code>. If a property's RBAC access rules restrict Monitor ("Is Monitor" in CCDE), add an access rule that allows the role <code>RADE-SERVICES-JAPC-SUBSCRIBER</code> the Monitor operation from any location, then regenerate and reload the access maps. See the <a href="https://confluence.cern.ch/spaces/MW/pages/413495074/RBAC+User+Guide">RBAC User Guide</a>.</p>
     <p>The rade-admins group can use the <a href="/admin">admin panel</a>.</p>
 
     <h2>Contact</h2>
