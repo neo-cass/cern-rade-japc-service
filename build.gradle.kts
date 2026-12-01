@@ -13,7 +13,7 @@ repositories {
 }
 
 extra["junit-jupiter.version"] = "6.1.3"
-// BE-CSS PRO versions of third-party libraries (override the Spring Boot 4.1.2 BOM defaults)
+// BE-CSS PRO versions, kept in sync by hand: "PRO" here is not resolved and the Boot BOM defaults win.
 extra["spring-framework.version"] = "7.0.9"
 extra["spring-security.version"] = "7.1.1"
 extra["jackson-bom.version"] = "3.2.2"
