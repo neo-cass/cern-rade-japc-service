@@ -1,4 +1,4 @@
-FROM registry.cern.ch/docker.io/library/eclipse-temurin:21.0.13_9-jdk-alpine
+FROM registry.cern.ch/docker.io/library/eclipse-temurin:21.0.13.1_2-jdk-alpine
 ARG WAR_NAME="japc-1.0.0.war"
 ENV WAR_NAME=${WAR_NAME}
 WORKDIR /japc

@@ -51,7 +51,7 @@ build_docs:
   tags:
     - k8s-default
   image:
-    name: registry.cern.ch/docker.io/library/eclipse-temurin:21.0.13_9-jdk-alpine
+    name: registry.cern.ch/docker.io/library/eclipse-temurin:21.0.13.1_2-jdk-alpine
   before_script:
     - GRADLE_USER_HOME="$(pwd)/.gradle"
     - export GRADLE_USER_HOME
