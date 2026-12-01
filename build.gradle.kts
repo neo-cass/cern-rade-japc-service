@@ -10,18 +10,16 @@ plugins {
 
 repositories {
     mavenCentral()
-    // CERN LS3 baseline (Java 21, Spring 7) snapshots
-    maven { url = uri("https://acc-repo-prod.cern.ch/repository/baseline") }
 }
 
 extra["junit-jupiter.version"] = "6.1.3"
-// BE-CSS LS3 baseline versions of third-party libraries (override the Spring Boot 4.1.2 BOM defaults)
-extra["spring-framework.version"] = "7.0.8"
-extra["spring-security.version"] = "7.1.0"
+// BE-CSS PRO versions of third-party libraries (override the Spring Boot 4.1.2 BOM defaults)
+extra["spring-framework.version"] = "7.0.9"
+extra["spring-security.version"] = "7.1.1"
 extra["jackson-bom.version"] = "3.2.2"
 extra["jackson-2-bom.version"] = "2.22.0"
 extra["slf4j.version"] = "2.0.18"
-extra["log4j2.version"] = "2.25.4"
+extra["log4j2.version"] = "2.25.5"
 extra["jakarta-servlet.version"] = "6.1.0"
 extra["gson.version"] = "2.13.2"
 extra["commons-lang3.version"] = "3.20.0"
@@ -29,25 +27,24 @@ extra["commons-lang3.version"] = "3.20.0"
 val springBootVersion =org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES.substringAfterLast(':')
 
 dependencies {
-    // CERN dependencies: LS3 baseline -SNAPSHOTs (acc-repo-prod baseline repository); pin the released versions once the baseline is released.
-    implementation ("cern.japc:japc:9.0.1-SNAPSHOT")
-    implementation ("cern.japc:japc-ext-cmwrda3:9.0.1-SNAPSHOT")
-    implementation ("cern.japc:japc-value:9.0.1-SNAPSHOT")
-    implementation ("cern.japc:japc-ext-remote:9.0.1-SNAPSHOT")
+    implementation ("cern.japc:japc:PRO")
+    implementation ("cern.japc:japc-ext-cmwrda3:PRO")
+    implementation ("cern.japc:japc-value:PRO")
+    implementation ("cern.japc:japc-ext-remote:PRO")
     // InCA virtual devices (CCDB creatorClass cern.japc.ext.inca.IncaExtParameterCreator, e.g. server inca_ps)
-    implementation ("cern.japc:japc-ext-inca:17.0.0-SNAPSHOT")
+    implementation ("cern.japc:japc-ext-inca:PRO")
     // Wildcard selectors (TimingWildcardSelectorResolver) and timing-client
-    implementation ("cern.japc:japc-svc-timing:3.0.0-SNAPSHOT")
+    implementation ("cern.japc:japc-svc-timing:PRO")
     // The timing API (japc-svc-timing brings these in at run time only)
-    implementation ("cern.timing:timing-client:2.0.0-SNAPSHOT")
-    implementation ("cern.accsoft.security:rbac-client:11.0.0-SNAPSHOT")
-    implementation ("cern.accsoft.security:rbac-common:11.0.0-SNAPSHOT")
-    implementation ("cern.accsoft.security:rbac-util:11.0.0-SNAPSHOT")
-    implementation ("cern.cmw:cmw-data:11.0.0-SNAPSHOT")
-    implementation ("cern.cmw:cmw-rda3:11.0.0-SNAPSHOT")
+    implementation ("cern.timing:timing-client:PRO")
+    implementation ("cern.accsoft.security:rbac-client:PRO")
+    implementation ("cern.accsoft.security:rbac-common:PRO")
+    implementation ("cern.accsoft.security:rbac-util:PRO")
+    implementation ("cern.cmw:cmw-data:PRO")
+    implementation ("cern.cmw:cmw-rda3:PRO")
 
-    implementation ("cern.rade.services:codec:1.1.1")
-    implementation ("cern.rade.services:common:1.1.0")
+    implementation ("cern.rade.services:codec:PRO")
+    implementation ("cern.rade.services:common:PRO")
 
     //necessary for log4j2 yaml config file to work
 
@@ -86,8 +83,8 @@ dependencies {
     providedRuntime("org.springframework.boot:spring-boot-starter-tomcat-runtime:$springBootVersion")
 
     testImplementation("org.junit.jupiter:junit-jupiter")
-    testImplementation ("com.google.code.gson:gson:2.13.2")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3")
+    testImplementation ("com.google.code.gson:gson:PRO")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:PRO")
 }
 
 tasks.test {
