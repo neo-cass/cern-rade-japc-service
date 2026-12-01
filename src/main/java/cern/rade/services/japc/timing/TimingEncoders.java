@@ -30,11 +30,12 @@ public class TimingEncoders {
 
     /**
      * @return the encoder of the format the request asks for
-     * @throws HttpMediaTypeNotAcceptableException (406) if the timing API does not offer that format
+     * @throws HttpMediaTypeNotAcceptableException (406) if the timing API does not offer that format or {@code Accept} allows none
      */
     public TimingEncoder negotiate(HttpServletRequest request) throws HttpMediaTypeNotAcceptableException {
-        TimingEncoder encoder = forFormat(Formats.negotiate(request));
-        if (encoder == null) {
+        Format format = Formats.negotiate(request);
+        TimingEncoder encoder = forFormat(format);
+        if (encoder == null || !Formats.accepts(request, format)) {
             throw new HttpMediaTypeNotAcceptableException(mediaTypes());
         }
         return encoder;

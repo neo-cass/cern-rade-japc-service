@@ -166,6 +166,8 @@ paths:
               $ref: '#/components/headers/Acq-Stamp'
             Cycle-Stamp:
               $ref: '#/components/headers/Cycle-Stamp'
+            Selector:
+              $ref: '#/components/headers/Selector'
           content:
             application/labview-variant:
               schema:
@@ -291,11 +293,17 @@ paths:
       summary: Active users of a domain
       responses:
         '200':
-          description: The users that are in the supercycle, as the value of a timing value.
+          description: The users that are in the supercycle.
+          headers:
+            Acq-Stamp:
+              $ref: '#/components/headers/Acq-Stamp'
+            Cycle-Stamp:
+              $ref: '#/components/headers/Cycle-Stamp'
+            Selector:
+              $ref: '#/components/headers/TimingSelector'
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/TimingData'
+              schema: {}
         4XX:
           $ref: '#/components/responses/Error'
         5XX:
@@ -309,11 +317,17 @@ paths:
       summary: Supercycle of a domain
       responses:
         '200':
-          description: 'The supercycle (`value`: `TimingSuperCycle`), as a timing value.'
+          description: 'The supercycle (`TimingSuperCycle`).'
+          headers:
+            Acq-Stamp:
+              $ref: '#/components/headers/Acq-Stamp'
+            Cycle-Stamp:
+              $ref: '#/components/headers/Cycle-Stamp'
+            Selector:
+              $ref: '#/components/headers/TimingSelector'
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/TimingData'
+              schema: {}
         4XX:
           $ref: '#/components/responses/Error'
         5XX:
@@ -327,11 +341,17 @@ paths:
       summary: LSA cycle of each user
       responses:
         '200':
-          description: 'The LSA cycle name of each user (`value`: object user to LSA cycle), as a timing value.'
+          description: 'The LSA cycle name of each user, as an object user to LSA cycle.'
+          headers:
+            Acq-Stamp:
+              $ref: '#/components/headers/Acq-Stamp'
+            Cycle-Stamp:
+              $ref: '#/components/headers/Cycle-Stamp'
+            Selector:
+              $ref: '#/components/headers/TimingSelector'
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/TimingData'
+              schema: {}
         4XX:
           $ref: '#/components/responses/Error'
         5XX:
@@ -833,6 +853,14 @@ components:
       schema:
         type: integer
         format: int64
+    Selector:
+      description: The selector the value was acquired for. Empty when the parameter is not multiplexed.
+      schema:
+        type: string
+    TimingSelector:
+      description: The cycle the timing value was attached to, e.g. `CPS.USER.SFTPRO1`.
+      schema:
+        type: string
     Rbac:
       description: '`Cached <id>`, the cached id of the cached RBAC session. Present when `PUT /rbac/session` logged in with credentials or a cached id. Send the value as the `Rbac` request header on every other call. The id is a secret, like a password.'
       schema:
@@ -878,6 +906,8 @@ components:
           $ref: '#/components/headers/Acq-Stamp'
         Cycle-Stamp:
           $ref: '#/components/headers/Cycle-Stamp'
+        Selector:
+          $ref: '#/components/headers/Selector'
         Lv-Type-Descriptor:
           $ref: '#/components/headers/Lv-Type-Descriptor'
       content:
@@ -924,7 +954,7 @@ components:
         | 403 | 5002 | Token lacks the service's required RBAC role (or, for `/rbac/session`, the admin role as well), or RBAC access to the device denied (for a subscription: RBAC does not allow the user to subscribe) |
         | 404 | 5000 | Device or property not found |
         | 404 | 5003 | Unknown route, unknown timing domain or field, or unknown session handle, user or subscription id in the admin API |
-        | 406 | 5003 | `Accept` not supported by the route, e.g. LabVIEW on a `/timing` route |
+        | 406 | 5003 | `Accept` allows no format the route offers, e.g. LabVIEW on a `/timing` route |
         | 413 | 5003 | Request body larger than the service accepts (16 MiB unless configured otherwise) |
         | 415 | 5003 | `Content-Type` not supported by the route |
         | 429 | 5005 | Rate limit of the RBAC user exceeded: requests per second (wait `Retry-After` seconds) or open subscriptions. On `PUT /rbac/session`, or on any call with `Rbac: Token`: too many failed logins or `Token` requests from the client's address (wait `Retry-After` seconds) |
@@ -1219,14 +1249,6 @@ components:
             properties:
               name: {type: string}
               value: {type: integer}
-    TimingData:
-      type: object
-      description: A timing value with its cycle, as in a WebSocket data frame (without `type`).
-      properties:
-        selector: {type: string, description: 'Name of the cycle the value belongs to, e.g. `CPS.USER.SFTPRO1`'}
-        acqStamp: {type: integer, format: int64, description: 'Acquisition stamp, ns since 1970-01-01T00:00:00Z'}
-        cycleStamp: {type: integer, format: int64, description: 'Cycle stamp, ns since 1970-01-01T00:00:00Z'}
-        value: {description: The data of the route or event}
     TimingCycle:
       type: object
       properties:

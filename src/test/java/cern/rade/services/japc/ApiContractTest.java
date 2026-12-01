@@ -600,6 +600,7 @@ class ApiContractTest {
             assertTrue(header(response, "Content-Type").startsWith("application/json"), header(response, "Content-Type"));
             assertEquals("111", header(response, "Acq-Stamp"));
             assertEquals("222", header(response, "Cycle-Stamp"));
+            assertEquals("", header(response, "Selector"));
             assertNull(header(response, "Rbac"), "data calls must not hand out the cached id");
             assertEquals(1.5, json(response).getAsJsonObject("number").get("value").getAsDouble());
         }
@@ -682,7 +683,9 @@ class ApiContractTest {
             assertStatus(400, get(path).rbac(rbac).descriptor(descriptorOf("Prop", "number")).accept(LABVIEW).send());
         }
         assertEquals(sets, Stubs.SETS.size());
-        assertStatus(200, get("/api/v1/devices/DEV/Prop?selector=CPS.USER.SFTPRO1").rbac(rbac).send());
+        HttpResponse<byte[]> multiplexed = get("/api/v1/devices/DEV/Prop?selector=CPS.USER.SFTPRO1").rbac(rbac).send();
+        assertStatus(200, multiplexed);
+        assertEquals("CPS.USER.SFTPRO1", header(multiplexed, "Selector"));
     }
 
     @Test
@@ -910,16 +913,17 @@ class ApiContractTest {
 
     @Test
     void timingValuesCarryTheirCycle() throws Exception {
-        JsonObject activeUsers = timing("/api/v1/timing/domains/CPS/active-users").getAsJsonObject();
-        assertEquals("CPS.USER.SFTPRO1", activeUsers.get("selector").getAsString());
-        assertEquals(1_000_000_000L, activeUsers.get("acqStamp").getAsLong());
-        assertEquals(2_000_000_000L, activeUsers.get("cycleStamp").getAsLong());
-        assertEquals("[\"LHC1\",\"SFTPRO1\"]", activeUsers.get("value").toString());
+        HttpResponse<byte[]> activeUsers = get("/api/v1/timing/domains/CPS/active-users").rbac(user("timingcycle")).send();
+        assertStatus(200, activeUsers);
+        assertEquals("CPS.USER.SFTPRO1", header(activeUsers, "Selector"));
+        assertEquals("1000000000", header(activeUsers, "Acq-Stamp"));
+        assertEquals("2000000000", header(activeUsers, "Cycle-Stamp"));
+        assertEquals("[\"LHC1\",\"SFTPRO1\"]", text(activeUsers));
 
-        JsonObject superCycle = timing("/api/v1/timing/domains/CPS/supercycle").getAsJsonObject().getAsJsonObject("value");
+        JsonObject superCycle = timing("/api/v1/timing/domains/CPS/supercycle").getAsJsonObject();
         assertEquals("CPS", superCycle.get("domain").getAsString());
         assertEquals("SFTPRO1", superCycle.getAsJsonArray("normalCycles").get(0).getAsJsonObject().get("user").getAsString());
-        assertEquals("{\"SFTPRO1\":\"CPS_SFTPRO\"}", timing("/api/v1/timing/domains/CPS/lsa-cycles").getAsJsonObject().get("value").toString());
+        assertEquals("{\"SFTPRO1\":\"CPS_SFTPRO\"}", timing("/api/v1/timing/domains/CPS/lsa-cycles").toString());
     }
 
     @Test
@@ -959,6 +963,8 @@ class ApiContractTest {
         assertStatus(406, get("/api/v1/timing/domains").rbac(rbac).accept(LABVIEW).send());
         assertStatus(406, get("/api/timing/domains/CPS/active-users").rbac(rbac).accept(LABVIEW).send());
         assertStatus(200, get("/api/timing/domains").rbac(rbac).send());
+        assertStatus(406, get("/api/v1/timing/domains").rbac(rbac).accept("text/plain").send());
+        assertStatus(200, get("/api/v1/timing/domains").rbac(rbac).accept("application/json").send());
         assertError(404, 5003, get("/api/v2/timing/domains").rbac(rbac));
         assertLoginRequired(get("/api/v1/timing/domains"));
         assertStatus(403, get("/api/v1/timing/domains").rbac(cached("other3", "OTHER")).send());

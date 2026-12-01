@@ -2,6 +2,7 @@ package cern.rade.services.japc.timing;
 
 import cern.accsoft.commons.domain.CernTimingDomain;
 import cern.rade.services.japc.ApiPaths;
+import cern.rade.services.japc.format.Format;
 import cern.timing.domain.FieldDescriptor;
 import cern.timing.domain.TimingFields;
 import jakarta.servlet.http.HttpServletRequest;
@@ -58,17 +59,17 @@ public class TimingEndpoint {
 
     @GetMapping("/domains/{domain}/active-users")
     public ResponseEntity<byte[]> activeUsers(@PathVariable("domain") String domain, HttpServletRequest request) throws HttpMediaTypeNotAcceptableException {
-        return respond(request, TimingViews.data(timing.activeUsers(domain(domain))));
+        return respondData(request, TimingViews.data(timing.activeUsers(domain(domain))));
     }
 
     @GetMapping("/domains/{domain}/supercycle")
     public ResponseEntity<byte[]> superCycle(@PathVariable("domain") String domain, HttpServletRequest request) throws HttpMediaTypeNotAcceptableException {
-        return respond(request, TimingViews.data(timing.superCycle(domain(domain))));
+        return respondData(request, TimingViews.data(timing.superCycle(domain(domain))));
     }
 
     @GetMapping("/domains/{domain}/lsa-cycles")
     public ResponseEntity<byte[]> lsaCycles(@PathVariable("domain") String domain, HttpServletRequest request) throws HttpMediaTypeNotAcceptableException {
-        return respond(request, TimingViews.data(timing.lsaCycles(domain(domain))));
+        return respondData(request, TimingViews.data(timing.lsaCycles(domain(domain))));
     }
 
     @GetMapping("/domains/{domain}/xtims")
@@ -102,6 +103,14 @@ public class TimingEndpoint {
     private ResponseEntity<byte[]> respond(HttpServletRequest request, Object body) throws HttpMediaTypeNotAcceptableException {
         TimingEncoder encoder = encoders.negotiate(request);
         return ResponseEntity.ok().contentType(encoder.format().mediaType()).body(encoder.encode(body));
+    }
+
+    private ResponseEntity<byte[]> respondData(HttpServletRequest request, TimingViews.Data data) throws HttpMediaTypeNotAcceptableException {
+        TimingEncoder encoder = encoders.negotiate(request);
+        return ResponseEntity.ok()
+                .headers(Format.metadataHeaders(data.acqStamp(), data.cycleStamp(), data.selector()))
+                .contentType(encoder.format().mediaType())
+                .body(encoder.encode(data.value()));
     }
 
     private CernTimingDomain domain(String name) {

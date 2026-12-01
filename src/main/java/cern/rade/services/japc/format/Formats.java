@@ -56,6 +56,10 @@ public final class Formats {
         return candidates.get(0);
     }
 
+    public static boolean accepts(HttpServletRequest request, Format format) {
+        return accepted(request.getHeader(HttpHeaders.ACCEPT)).stream().anyMatch(mediaType -> mediaType.isCompatibleWith(format.mediaType()));
+    }
+
     private static Format forMediaType(String contentType) {
         if (contentType == null) {
             return null;

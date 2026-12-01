@@ -70,8 +70,8 @@ public final class TimingViews {
     }
 
     /**
-     * A timing value with the cycle it belongs to: the envelope of a data frame and of the REST routes that read live
-     * values. Stamps are nanoseconds since the epoch, as in device frames.
+     * A timing value with the cycle it belongs to: the envelope of a WebSocket data frame. The REST routes that read live
+     * values send the same metadata as headers. Stamps are nanoseconds since the epoch, as in device frames.
      */
     public record Data(String selector, long acqStamp, long cycleStamp, Object value) {
     }

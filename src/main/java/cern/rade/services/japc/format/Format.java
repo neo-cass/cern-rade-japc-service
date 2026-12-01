@@ -19,12 +19,17 @@ import org.springframework.web.socket.WebSocketMessage;
 
 import java.io.IOException;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * One wire format (JSON or LabVIEW): its media type, WebSocket subprotocol, converter, and how it encodes errors and
  * subscription frames.
  */
 public abstract class Format {
+    public static final String ACQ_STAMP_HEADER = "Acq-Stamp";
+    public static final String CYCLE_STAMP_HEADER = "Cycle-Stamp";
+    public static final String SELECTOR_HEADER = "Selector";
+
     /**
      * Reads a request body, refusing one larger than {@code maxBytes} instead of buffering it.
      *
@@ -74,9 +79,18 @@ public abstract class Format {
     /**
      * @return the selector the value was acquired for; empty when the parameter is not multiplexed
      */
-    protected static String selectorOf(ValueHeader header) {
+    public static String selectorOf(ValueHeader header) {
         Selector selector = header.getSelector();
         return selector == null || selector.getId() == null ? "" : selector.getId();
+    }
+
+    public static HttpHeaders metadataHeaders(long acqStamp, long cycleStamp, String selector) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(ACQ_STAMP_HEADER, Long.toString(acqStamp));
+        headers.set(CYCLE_STAMP_HEADER, Long.toString(cycleStamp));
+        // timing-client may attach no cycle; empty, as for a non-multiplexed device value
+        headers.set(SELECTOR_HEADER, Objects.requireNonNullElse(selector, ""));
+        return headers;
     }
 
     public abstract WebSocketMessage<?> dataFrame(ParameterValue value, ValueHeader header, Map<String, Object> attributes) throws CodecException;

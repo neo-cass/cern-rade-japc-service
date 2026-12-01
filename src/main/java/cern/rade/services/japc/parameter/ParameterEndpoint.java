@@ -2,10 +2,12 @@ package cern.rade.services.japc.parameter;
 
 import cern.japc.core.AcquiredParameterValue;
 import cern.japc.core.ParameterException;
+import cern.japc.core.ValueHeader;
 import cern.japc.value.ParameterValue;
 import cern.rade.services.codec.CodecException;
 import cern.rade.services.common.containers.labview.LVTypeDescriptor;
 import cern.rade.services.japc.ApiPaths;
+import cern.rade.services.japc.format.Format;
 import cern.rade.services.japc.format.LabVIEWBody;
 import cern.rade.services.japc.format.LabVIEWFormat;
 import cern.rade.services.japc.format.LabVIEWValue;
@@ -38,8 +40,6 @@ import java.util.List;
 @RestController
 @RequestMapping({ApiPaths.API, ApiPaths.API_V1})
 public class ParameterEndpoint {
-    public static final String ACQ_STAMP_HEADER = "Acq-Stamp";
-    public static final String CYCLE_STAMP_HEADER = "Cycle-Stamp";
     private static final List<MediaType> LABVIEW = List.of(MediaType.parseMediaType(LabVIEWFormat.MEDIA_TYPE));
 
     private final ParameterService parameters;
@@ -141,9 +141,7 @@ public class ParameterEndpoint {
     }
 
     private static HttpHeaders responseHeaders(AcquiredParameterValue acquired) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.set(ACQ_STAMP_HEADER, Long.toString(acquired.getHeader().getAcqStamp()));
-        headers.set(CYCLE_STAMP_HEADER, Long.toString(acquired.getHeader().getCycleStamp()));
-        return headers;
+        ValueHeader header = acquired.getHeader();
+        return Format.metadataHeaders(header.getAcqStamp(), header.getCycleStamp(), Format.selectorOf(header));
     }
 }

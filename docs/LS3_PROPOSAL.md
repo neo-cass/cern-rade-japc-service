@@ -124,7 +124,7 @@ End-cycle and start-basic-period events have no listener in `timing-client`. Cli
 **Responses:**
 
 - A BCD includes its beams, their cycles with field values, and its supercycle per domain.
-- Routes and events backed by a `TimingValue` also return its `cycleStamp`, `acqStamp` and cycle name, which goes in `selector` as on device frames. A `TimingValue` that holds an exception is returned as an error.
+- Events backed by a `TimingValue` also carry its `cycleStamp`, `acqStamp` and cycle name, which goes in `selector` as on device frames; REST routes return the value as the body and these three in the `Cycle-Stamp`, `Acq-Stamp` and `Selector` headers, as device GET does. A `TimingValue` that holds an exception is returned as an error.
 - WebSocket frames: `{"type":"data","selector":…,"acqStamp":…,"cycleStamp":…,"value":…}`, the same envelope as device frames.
 
 **Formats:** JSON only for now. Encoding goes through one `TimingEncoder` interface per format, chosen by content negotiation (REST) or subprotocol (WebSocket), like `Formats` for devices. JSON is the only implementation; a LabVIEW encoder can be added later without touching the controllers. A LabVIEW request to a timing route gets 406 until then.
