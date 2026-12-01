@@ -75,14 +75,14 @@ These values are part of the published WebSocket contract (`docs/asyncapi.yml`):
 
 | Property | Default | Meaning |
 |---|---|---|
-| `max-request-body` | `16MB` | Largest request body accepted; a larger one gets 413. Each request in progress can hold this much memory. |
+| `max-request-body` | `64MB` | Largest request body accepted; a larger one gets 413. Each request in progress can hold this much memory. |
 
 ## Fixed limits
 
 | Limit | Value | Where |
 |---|---|---|
 | WebSocket message from a client | 8 KiB | `SubscriptionWebSocketConfigurator` |
-| Request headers (including `Lv-Type-Descriptor`) | 8 KiB | Tomcat default |
+| Request headers (including `Lv-Type-Descriptor`) | 32 KB | Tomcat (`max-http-request-header-size`); the OpenShift router caps the whole header block at about 24 KB, so an `Lv-Type-Descriptor` header must stay well under that |
 
 ## Server
 

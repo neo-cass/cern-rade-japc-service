@@ -1,5 +1,8 @@
 package cern.rade.services.japc.subscription;
 
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.binder.MeterBinder;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
@@ -10,12 +13,17 @@ import java.util.List;
  * the per-user limit look at.
  */
 @Component
-public class OpenSubscriptions {
+public class OpenSubscriptions implements MeterBinder {
     private final List<SubscriptionRegistry> registries;
 
     // Lazy: the registries are the WebSocket handlers, whose handshakes need this class.
     public OpenSubscriptions(@Lazy List<SubscriptionRegistry> registries) {
         this.registries = registries;
+    }
+
+    @Override
+    public void bindTo(MeterRegistry registry) {
+        Gauge.builder("japc.subscriptions.active", this, s -> s.list().size()).register(registry);
     }
 
     public List<SubscriptionInfo> list() {

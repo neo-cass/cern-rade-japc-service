@@ -15,7 +15,8 @@ subscribed to.
   like any other session, by `RbacGateway` and `RbacSession`. GET and PUT keep running as the user.
 - Before a client joins, `SubscriptionAccess` asks RBAC whether the user's own token may subscribe to the device and
   property (`RbacGateway.isAuthorized`, operation `SUBSCRIBE`, checking policy `LENIENT`). If not, the handshake is
-  refused with 403 and RBAC error 5002 and nothing is subscribed. There is no fallback to the user's token.
+  refused with 403 and error 5006 and nothing is subscribed. If the device then refuses the service account, the
+  handshake is refused with 403 and error 5007 naming the device, the property and the role the access rule must allow, and the subscription is stopped. There is no fallback to the user's token.
 - The RBAC client caches each answer per token, device and property for the token lifetime. See
   [ADR 7](0007-stateless-rbac-tokens.md) for the checks while the subscription is open.
 - Each join and re-check logs user, parameter, selector and result: devices only see the service account, so this log is

@@ -25,6 +25,8 @@ oc create secret generic rade-services-japc-subscriber -n rade-services --from-l
 2. Tag the commit. The tag pipeline builds, tests and builds the image.
 3. Run `deploy_production` manually. It applies `deploy/app.yaml`, waits for the rollout, then points the production
    route at it. `smoke_production` checks `/readyz` and `/openapi.yaml`.
+   Pod resources are job variables in `.gitlab-ci.yml` (`.deploy` for review apps and staging, `deploy_production`),
+   substituted into `deploy/app.yaml`.
 4. The war is also published to the CBNG Maven repository (`publish_war`).
 
 **Rollback:** re-run `deploy_production` in the pipeline of the previous tag.
@@ -81,8 +83,9 @@ metrics, logs, probes and alerts: [monitoring_links.md](monitoring_links.md).
 | All clients get 401 with code 5002 | Service restarted; sessions are gone | Nothing: clients log in again. If they do not, the client does not handle 401. |
 | One user gets 401 | Session idle for 24 h, revoked, above the per-user limit, or a `Token` expired (every request with it gets 401) | Client logs in again, or obtains a new `Token`. Log line "exceeded … RBAC sessions" means a client logs in on every call instead of reusing its id. |
 | 403 with code 5002 | User lacks the RBAC role, or the device refuses the user | Message says which: "RBAC role … required" is this service, anything else is the device's access map. |
-| 403 with code 5002 on a subscription | RBAC refuses the user the device or property | The log line "Subscription join" has `authorized=false`. The user needs RBAC access to it. |
-| Subscription fails with an RBAC error from the device | The property restricts Monitor and no access rule allows it to `RADE-SERVICES-JAPC-SUBSCRIBER` | Ask the device class's RBAC class administrators for an access rule in CCDE allowing that role Monitor, for any location, then regenerated and reloaded access maps. |
+| 403 with code 5006 on a subscription | RBAC does not allow the user to subscribe to the device or property | The log line "Subscription join" has `authorized=false`. The user needs RBAC access to it. |
+| 403 with code 5007 on a subscription | The property restricts Monitor and no access rule allows it to `RADE-SERVICES-JAPC-SUBSCRIBER` | Ask the device class's RBAC class administrators for an access rule in CCDE allowing that role Monitor, for any location, then regenerated and reloaded access maps. |
+| Subscription closes with 4006 | RBAC no longer allows the user to subscribe, after the token was renewed | The user needs RBAC access to the device or property again. |
 | Subscription closes with 4002 | The user lost the role, or the RBAC session was revoked or ended, or a `Token` expired | The user subscribes again after logging in. |
 | 429 with code 5005 | Per-user rate or subscription limit | Check "Clients" in the admin panel. Fix the client, or set `requests-per-second-by-user.<user>`. |
 | 429 with code 5005 on `PUT /rbac/session`, or on any call with `Rbac: Token` | Too many failed logins or failed `Token` requests from that address | Wait a minute. A client with a wrong or expired password, or an expired `Token`, is retrying in a loop; find it in the log (401 lines from that address). |
@@ -93,7 +96,7 @@ metrics, logs, probes and alerts: [monitoring_links.md](monitoring_links.md).
 | 400 with code 5001 from LabVIEW | Type descriptor does not match data or parameter | Message names the field. Client-side. |
 | Subscription closes with 1001 | Client stopped answering pings for 10 s | Client or network. |
 | "Updates dropped" alert | A client reads slower than the device publishes | Identify the subscription in the admin panel; client-side. |
-| Pod restarts, memory | Too many or too large subscriptions, or large requests | Check `japc.subscriptions.active`; raise memory in `deploy/app.yaml`. |
+| Pod restarts, memory | Too many or too large subscriptions, or large requests | Check `japc.subscriptions.active`; raise `MEMORY_REQUEST`/`MEMORY_LIMIT` in `.gitlab-ci.yml`. |
 | Admin panel login loops or fails | SSO secret expired or wrong; user lacks the admin role | Check `rade-services-japc-admin-sso`; check the user's roles. |
 | `/docs` is 404 | War built without the `build_docs` artifacts | Rebuild through CI. |
 | Suspected leak of a cached id | | Admin panel → RBAC sessions → revoke the session, the user's sessions, or all. |

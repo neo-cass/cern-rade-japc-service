@@ -9,7 +9,7 @@ text; operators need the HTTP status to mean the same thing on every route.
 
 ## Decision
 
-- Six service codes, `ErrorCode` 5000 to 5005 (JAPC, codec, RBAC, bad request, internal, rate limited).
+- Eight service codes, `ErrorCode` 5000 to 5007 (JAPC, codec, RBAC, bad request, internal, rate limited, subscribe denied, subscriber denied).
 - `ErrorCode.of(exception)` and `ErrorCode.httpStatus(exception)` are the only mapping from exceptions to codes and
   statuses. Controllers and services throw; nothing catches to build a response by hand.
 - The body is the same structure in every format: status, code, source (`rade-japc <METHOD> <path>`), message.

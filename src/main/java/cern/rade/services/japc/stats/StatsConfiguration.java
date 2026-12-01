@@ -4,7 +4,6 @@ import cern.rade.services.japc.ApiPaths;
 import cern.rade.services.japc.ratelimit.RateLimitProperties;
 import cern.rade.services.japc.ratelimit.RateLimiter;
 import cern.rade.services.japc.rbac.RbacSessionRegistry;
-import cern.rade.services.japc.subscription.OpenSubscriptions;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.binder.MeterBinder;
 import io.opentelemetry.api.OpenTelemetry;
@@ -36,9 +35,8 @@ public class StatsConfiguration implements WebMvcConfigurer {
     }
 
     @Bean
-    public MeterBinder japcGauges(OpenSubscriptions subscriptions, RbacSessionRegistry sessions) {
+    public MeterBinder japcGauges(RbacSessionRegistry sessions) {
         return registry -> {
-            Gauge.builder("japc.subscriptions.active", subscriptions, s -> s.list().size()).register(registry);
             Gauge.builder("japc.rbac.sessions.cached", sessions, s -> s.list().size()).register(registry);
         };
     }

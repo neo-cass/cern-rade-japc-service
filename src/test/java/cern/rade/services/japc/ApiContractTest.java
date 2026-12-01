@@ -1,5 +1,6 @@
 package cern.rade.services.japc;
 
+import cern.cmw.rda3.common.exception.SecurityException;
 import cern.japc.core.AcquiredParameterValue;
 import cern.japc.core.Parameter;
 import cern.japc.core.ParameterException;
@@ -28,6 +29,7 @@ import cern.timing.client.TimingValue;
 import cern.rade.services.japc.rbac.login.RbacCredentials;
 import cern.rade.services.japc.rbac.login.RbacLogin;
 import cern.rade.services.japc.security.RbacTokenSupport;
+import cern.rbac.client.authentication.AuthenticationException;
 import cern.rbac.common.RbaToken;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -44,6 +46,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
+import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.net.URI;
@@ -56,6 +59,7 @@ import java.net.http.WebSocketHandshakeException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -72,10 +76,12 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -107,6 +113,7 @@ class ApiContractTest {
         static final Map<String, AtomicInteger> STOPS = new ConcurrentHashMap<>();
         static final Map<String, AtomicInteger> STARTS = new ConcurrentHashMap<>();
         static final StubTimingGateway TIMING = new StubTimingGateway();
+        static final int BIG_ARRAY = 20_000;
         static final TestSession SUBSCRIBER = TestSessions.of("rsjapcsubs", "RADE-SERVICES-JAPC-SUBSCRIBER");
 
         record Set(String name, ParameterValue value) {
@@ -172,6 +179,9 @@ class ApiContractTest {
                 @Override
                 public RbacSession login(RbacCredentials credentials) {
                     String[] parts = credentials.value().split(":", 2);
+                    if (parts[1].equals("FAIL")) {
+                        throw new AuthenticationException("wrong password");
+                    }
                     return TestSessions.of(parts[0], parts[1].split(","));
                 }
             };
@@ -204,6 +214,9 @@ class ApiContractTest {
             }
             MapParameterValue map = MapParameterValueFactory.newMapParameterValue();
             map.setDouble("number", 1.5);
+            if (name.startsWith("BIG/")) {
+                map.setDoubles("array", new double[BIG_ARRAY]);
+            }
             return map;
         }
 
@@ -239,9 +252,16 @@ class ApiContractTest {
             boolean[] monitoring = {false};
             return (SubscriptionHandle) stub(SubscriptionHandle.class, (method, args) -> switch (method) {
                 case "startMonitoring" -> {
+                    if (name.startsWith("DENIED_START/")) {
+                        throw new ParameterException(name, "access denied", new SecurityException("access denied"));
+                    }
                     STARTS.computeIfAbsent(name, key -> new AtomicInteger()).incrementAndGet();
                     monitoring[0] = true;
-                    listener.valueReceived(name, acquired(name, selector));
+                    if (name.startsWith("DENIED_UPDATE/")) {
+                        listener.exceptionOccured(name, "access denied", new ParameterException(name, "access denied", new SecurityException("access denied")));
+                    } else if (!name.startsWith("SILENT/")) {
+                        listener.valueReceived(name, acquired(name, selector));
+                    }
                     yield null;
                 }
                 case "stopMonitoring" -> {
@@ -265,6 +285,7 @@ class ApiContractTest {
                 "--service-properties.rbac.admin-role=ADMIN",
                 "--service-properties.rate-limit.burst=3",
                 "--service-properties.rate-limit.requests-per-second-by-user.limited=1",
+                "--service-properties.rate-limit.requests-per-second-by-user.limited2=1",
                 "--service-properties.rbac.subscriber.username=",
                 "--service-properties.rbac.subscriber.password=",
                 "--service-properties.rbac.subscriber.required=false",
@@ -322,6 +343,7 @@ class ApiContractTest {
         private String contentType;
         private String descriptor;
         private byte[] body;
+        private final Map<String, String> headers = new ConcurrentHashMap<>();
 
         Call(String method, String path) {
             this.method = method;
@@ -330,6 +352,11 @@ class ApiContractTest {
 
         Call rbac(String rbac) {
             this.rbac = rbac;
+            return this;
+        }
+
+        Call header(String name, String value) {
+            headers.put(name, value);
             return this;
         }
 
@@ -369,6 +396,7 @@ class ApiContractTest {
             if (descriptor != null) {
                 request.header(LabVIEWFormat.TYPE_DESCRIPTOR_HEADER, descriptor);
             }
+            headers.forEach(request::header);
             return CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
         }
 
@@ -472,14 +500,36 @@ class ApiContractTest {
     }
 
     /**
-     * The HTTP status of a WebSocket handshake that the server refused.
+     * The response to a WebSocket handshake that the server refused.
      */
-    private static int handshakeStatus(String path, String rbac, String subprotocol) throws Exception {
+    private static HttpResponse<?> refusedHandshake(String path, String rbac, String subprotocol) throws Exception {
         CompletableFuture<WebSocket> opening = socket(rbac, subprotocol)
                 .buildAsync(URI.create("ws://localhost:" + port + path), new WebSocket.Listener() {
                 });
         ExecutionException failure = assertThrows(ExecutionException.class, () -> opening.get(30, TimeUnit.SECONDS));
-        return assertInstanceOf(WebSocketHandshakeException.class, failure.getCause()).getResponse().statusCode();
+        return assertInstanceOf(WebSocketHandshakeException.class, failure.getCause()).getResponse();
+    }
+
+    private static int handshakeStatus(String path, String rbac, String subprotocol) throws Exception {
+        return refusedHandshake(path, rbac, subprotocol).statusCode();
+    }
+
+    /**
+     * The JSON error of a refused handshake, after checking its status.
+     */
+    private static JsonObject handshakeError(int status, int code, String path, String rbac) throws Exception {
+        HttpResponse<?> response = refusedHandshake(path, rbac, "json");
+        String body = switch (response.body()) {
+            case InputStream stream -> new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            case String string -> string;
+            case byte[] bytes -> new String(bytes, StandardCharsets.UTF_8);
+            default -> throw new AssertionError("no body in the refusal: " + response.body());
+        };
+        assertEquals(status, response.statusCode(), body);
+        JsonObject error = JsonParser.parseString(body).getAsJsonObject();
+        assertEquals(code, error.get("code").getAsInt(), body);
+        assertEquals("rade-japc GET " + path.replaceFirst("\\?.*", ""), error.get("source").getAsString());
+        return error;
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -707,6 +757,13 @@ class ApiContractTest {
     }
 
     @Test
+    void requestHeadersUpTo32KbReachTheService() throws Exception {
+        String rbac = user("headers1");
+        assertStatus(200, get(DATA).rbac(rbac).header("X-Padding", "a".repeat(20_000)).send());
+        assertStatus(400, get(DATA).rbac(rbac).header("X-Padding", "a".repeat(33_000)).send());
+    }
+
+    @Test
     void tooLargeBodiesAreRefused() throws Exception {
         byte[] body = new byte[1025];
         Arrays.fill(body, (byte) ' ');
@@ -808,23 +865,55 @@ class ApiContractTest {
     }
 
     @Test
+    void subscriptionIsRefusedWhenTheUserLacksTheRequiredRole() throws Exception {
+        JsonObject error = handshakeError(403, 5002, "/ws/v1/devices/DEV/Prop", cached("norole1", "OTHER"));
+        assertEquals("RBAC role USER required", error.get("message").getAsString());
+    }
+
+    @Test
     void subscriptionIsRefusedWhenRbacRefusesTheUser() throws Exception {
         TestSession user = session("refused1");
         user.authorize((device, property) -> !device.equals("PROTECTED"));
         int starts = Stubs.STARTS.computeIfAbsent("PROTECTED/Prop", key -> new AtomicInteger()).get();
-        assertEquals(403, handshakeStatus("/ws/v1/devices/PROTECTED/Prop", login(user), "json"));
+        JsonObject error = handshakeError(403, 5006, "/ws/v1/devices/PROTECTED/Prop", login(user));
+        String message = error.get("message").getAsString();
+        assertTrue(message.contains("refused1") && message.contains("PROTECTED/Prop") && message.contains("Monitor"), message);
         assertEquals(starts, Stubs.STARTS.get("PROTECTED/Prop").get(), "nothing may be subscribed for a refused user");
         assertFirstFrameIsData("/ws/v1/devices/DEV/Prop", login(user));
+    }
+
+    @Test
+    void subscriptionIsRefusedWhenTheDeviceRefusesTheSubscriberAccount() throws Exception {
+        for (String device : new String[]{"DENIED_START", "DENIED_UPDATE"}) {
+            TestSession user = session("denied-" + device);
+            int stops = Stubs.STOPS.computeIfAbsent(device + "/Prop", key -> new AtomicInteger()).get();
+            JsonObject error = handshakeError(403, 5007, "/ws/v1/devices/" + device + "/Prop", login(user));
+            String message = error.get("message").getAsString();
+            assertTrue(message.contains(device + "/Prop") && message.contains("RADE-SERVICES-JAPC-SUBSCRIBER")
+                    && message.contains("Monitor"), message);
+            assertFalse(message.contains("rsjapcsubs"), "the service account is not named: " + message);
+            assertEquals(1, user.authorizationChecks(), "RBAC must be asked about the user first");
+            assertEquals(stops + 1, Stubs.STOPS.get(device + "/Prop").get(), "the device subscription must be stopped");
+        }
+    }
+
+    @Test
+    void subscriptionIsRefusedWhenNoFirstUpdateArrives() throws Exception {
+        int stops = Stubs.STOPS.computeIfAbsent("SILENT/Prop", key -> new AtomicInteger()).get();
+        handshakeError(504, 5000, "/ws/v1/devices/SILENT/Prop", user("silent1"));
+        assertEquals(stops + 1, Stubs.STOPS.get("SILENT/Prop").get(), "the device subscription must be stopped");
     }
 
     /**
      * An open subscription whose first frame has arrived; {@code closed} completes with the close code the server sends.
      */
-    private record OpenSubscription(WebSocket socket, CompletableFuture<Integer> closed, List<String> frames) {
+    private record OpenSubscription(WebSocket socket, CompletableFuture<Integer> closed, CompletableFuture<String> reason,
+                                    List<String> frames) {
     }
 
     private static OpenSubscription subscribe(String path, String rbac) throws Exception {
         CompletableFuture<Integer> closed = new CompletableFuture<>();
+        CompletableFuture<String> reason = new CompletableFuture<>();
         CompletableFuture<String> first = new CompletableFuture<>();
         List<String> frames = new CopyOnWriteArrayList<>();
         WebSocket socket = open(path, rbac, new WebSocket.Listener() {
@@ -837,13 +926,14 @@ class ApiContractTest {
             }
 
             @Override
-            public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
+            public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String closeReason) {
                 closed.complete(statusCode);
+                reason.complete(closeReason);
                 return null;
             }
         });
         first.get(30, TimeUnit.SECONDS);
-        return new OpenSubscription(socket, closed, frames);
+        return new OpenSubscription(socket, closed, reason, frames);
     }
 
     @Test
@@ -854,7 +944,7 @@ class ApiContractTest {
         Thread.sleep(700);
         assertFalse(subscription.closed().isDone(), "RBAC is only asked again when the token is renewed");
         user.renewToken();
-        assertEquals(4002, subscription.closed().get(10, TimeUnit.SECONDS));
+        assertEquals(4006, subscription.closed().get(10, TimeUnit.SECONDS));
     }
 
     @Test
@@ -1075,5 +1165,351 @@ class ApiContractTest {
         assertEquals(400, handshakeStatus("/ws/v1/devices/DEV/Prop", rbac, "xml"));
         assertEquals(404, handshakeStatus("/ws/v1/devices/DEV", rbac, "json"));
         assertEquals(502, handshakeStatus("/ws/v1/devices/MISSING/Prop", rbac, "json"));
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Docs and deployment
+    // ---------------------------------------------------------------------------------------------------------------
+
+    @Test
+    void swaggerUiServesTheStaticSpecWithoutLogin() throws Exception {
+        HttpResponse<byte[]> redirect = get("/docs/rest").send();
+        assertEquals(302, redirect.statusCode(), text(redirect));
+        HttpResponse<byte[]> page = get(header(redirect, "Location")).send();
+        assertStatus(200, page);
+        assertTrue(text(page).contains("swagger-ui"), text(page));
+        HttpResponse<byte[]> config = get("/v3/api-docs/swagger-config").send();
+        assertStatus(200, config);
+        assertEquals("/openapi.yaml", json(config).get("url").getAsString());
+    }
+
+    @Test
+    void actuatorIsOnlyServedOnTheManagementPort() throws Exception {
+        for (String path : new String[]{"/actuator/health", "/actuator/health/liveness", "/actuator/info"}) {
+            assertNotEquals(200, get(path).rbac(user("actuator1")).send().statusCode(), path + " with a login");
+            assertNotEquals(200, get(path).send().statusCode(), path + " without a login");
+        }
+        int managementPort = Integer.parseInt(context.getEnvironment().getProperty("local.management.port"));
+        HttpResponse<byte[]> health = CLIENT.send(HttpRequest.newBuilder(URI.create("http://localhost:" + managementPort + "/actuator/health")).build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        assertStatus(200, health);
+        assertEquals("UP", json(health).get("status").getAsString());
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Admin: subscriptions and sessions
+    // ---------------------------------------------------------------------------------------------------------------
+
+    private static JsonObject subscriptionOf(String user, String selector) throws Exception {
+        HttpResponse<byte[]> response = get("/admin/api/subscriptions").rbac(cached("adminlist-" + user, "ADMIN")).send();
+        assertStatus(200, response);
+        return JsonParser.parseString(text(response)).getAsJsonArray().asList().stream().map(JsonElement::getAsJsonObject)
+                .filter(s -> s.get("user").getAsString().equals(user) && s.get("selector").getAsString().equals(selector))
+                .findFirst().orElseThrow(() -> new AssertionError("no subscription of " + user + " in " + text(response)));
+    }
+
+    @Test
+    void adminListsADeviceSubscriptionWithItsFields() throws Exception {
+        OpenSubscription subscription = subscribe("/ws/v1/devices/DEV/Prop?selector=CPS.USER.LISTED", user("listed1"));
+        JsonObject info = subscriptionOf("listed1", "CPS.USER.LISTED");
+        assertEquals("DEV/Prop", info.get("parameter").getAsString());
+        assertEquals("json", info.get("format").getAsString());
+        assertFalse(info.get("id").getAsString().isEmpty());
+        assertFalse(info.get("address").getAsString().isEmpty());
+        assertNotNull(Instant.parse(info.get("openedAt").getAsString()));
+        subscription.socket().abort();
+    }
+
+    @Test
+    void adminClosesOneSubscriptionAndTheUsersOtherOnesStayOpen() throws Exception {
+        String rbac = user("closed1");
+        OpenSubscription closed = subscribe("/ws/v1/devices/DEV/Prop?selector=CPS.USER.CLOSED", rbac);
+        OpenSubscription other = subscribe("/ws/v1/devices/DEV/Prop?selector=CPS.USER.OTHER", rbac);
+        String id = subscriptionOf("closed1", "CPS.USER.CLOSED").get("id").getAsString();
+        String admin = cached("admin8", "ADMIN");
+        assertStatus(204, delete("/admin/api/subscriptions/" + id).rbac(admin).send());
+        assertEquals(1000, closed.closed().get(10, TimeUnit.SECONDS));
+        assertEquals("Closed by admin", closed.reason().get(10, TimeUnit.SECONDS));
+        Thread.sleep(700);
+        assertFalse(other.closed().isDone(), "the other subscription of the user must stay open");
+        assertError(404, 5003, delete("/admin/api/subscriptions/" + id).rbac(admin));
+        assertError(404, 5003, delete("/admin/api/subscriptions/unknown").rbac(admin));
+        other.socket().abort();
+    }
+
+    @Test
+    void logoutClosesTheCallersOpenSubscriptions() throws Exception {
+        TestSession user = session("logout1");
+        OpenSubscription subscription = subscribe("/ws/v1/devices/DEV/Prop", login(user));
+        assertStatus(204, delete("/rbac/session").rbac(login(user)).send());
+        assertEquals(4002, subscription.closed().get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void adminRevokingASessionClosesItsSubscriptions() throws Exception {
+        TestSession user = session("revoked1");
+        OpenSubscription subscription = subscribe("/ws/v1/devices/DEV/Prop", login(user));
+        assertStatus(204, delete("/admin/api/sessions/" + user.handle()).rbac(cached("admin9", "ADMIN")).send());
+        assertEquals(4002, subscription.closed().get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void adminRevokingAUsersSessionsEndsThemAllAndClosesTheirSubscriptions() throws Exception {
+        TestSession first = session("revoked2");
+        TestSession second = session("revoked2");
+        OpenSubscription subscription = subscribe("/ws/v1/devices/DEV/Prop", login(first));
+        String admin = cached("admin10", "ADMIN");
+        assertStatus(204, delete("/admin/api/users/revoked2/sessions").rbac(admin).send());
+        assertStatus(401, get(DATA).rbac(login(first)).send());
+        assertStatus(401, get(DATA).rbac(login(second)).send());
+        assertEquals(4002, subscription.closed().get(10, TimeUnit.SECONDS));
+        assertError(404, 5003, delete("/admin/api/users/revoked2/sessions").rbac(admin));
+    }
+
+    @Test
+    void adminRevokingAllSessionsEndsThemAndClosesTheirSubscriptions() throws Exception {
+        // Also revokes the sessions of the other tests: safe because tests run one at a time, each logging in for itself
+        TestSession user = session("revoked3");
+        String admin = cached("admin11", "ADMIN");
+        OpenSubscription subscription = subscribe("/ws/v1/devices/DEV/Prop", login(user));
+        assertStatus(204, delete("/admin/api/sessions").rbac(admin).send());
+        assertStatus(401, get(DATA).rbac(login(user)).send());
+        assertStatus(401, get("/admin/api/info").rbac(admin).send());
+        assertEquals(4002, subscription.closed().get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void adminSeesWhoItIsAndWhatClientsRequested() throws Exception {
+        String admin = cached("admin12", "ADMIN", "USER");
+        HttpResponse<byte[]> me = get("/admin/api/me").rbac(admin).send();
+        assertStatus(200, me);
+        JsonObject view = json(me);
+        assertEquals("admin12", view.get("user").getAsString());
+        assertEquals("EXPLICIT", view.get("loginType").getAsString());
+        assertEquals(Set.of("ADMIN", "USER"), view.getAsJsonArray("roles").asList().stream().map(JsonElement::getAsString).collect(Collectors.toSet()));
+
+        String reader = user("clients1");
+        assertStatus(200, get(DATA).rbac(reader).send());
+        assertStatus(200, put("/api/v1/devices/DEV2/Prop").rbac(reader).json(SET_JSON).send());
+        OpenSubscription subscription = subscribe("/ws/v1/devices/DEV/Prop", reader);
+        HttpResponse<byte[]> clients = get("/admin/api/clients").rbac(admin).send();
+        assertStatus(200, clients);
+        JsonObject client = JsonParser.parseString(text(clients)).getAsJsonArray().asList().stream().map(JsonElement::getAsJsonObject)
+                .filter(c -> c.get("user").getAsString().equals("clients1")).findFirst().orElseThrow();
+        JsonObject requests = client.getAsJsonObject("requests");
+        assertEquals(1, requests.get("GET").getAsInt());
+        assertEquals(1, requests.get("SET").getAsInt());
+        assertEquals(1, requests.get("SUBSCRIBE").getAsInt());
+        assertEquals(0, client.get("rateLimited").getAsInt());
+        subscription.socket().abort();
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Limits
+    // ---------------------------------------------------------------------------------------------------------------
+
+    private static void assertRetryAfter(HttpResponse<?> response) {
+        String retryAfter = response.headers().firstValue("Retry-After").orElse(null);
+        assertNotNull(retryAfter, "Retry-After missing");
+        assertTrue(Long.parseLong(retryAfter) > 0, retryAfter);
+    }
+
+    @Test
+    void repeatedFailedLoginsFromOneAddressAreThrottled() throws Exception {
+        String address = "10.20.30.40";
+        Call failing = put("/rbac/session").rbac("Test mallory:FAIL").header("X-Forwarded-For", address);
+        for (int i = 0; i < 10; i++) {
+            assertStatus(401, failing.send());
+        }
+        HttpResponse<byte[]> throttled = failing.send();
+        assertError(429, 5005, failing, throttled);
+        assertRetryAfter(throttled);
+        HttpResponse<byte[]> valid = put("/rbac/session").rbac("Test throttled1:USER").header("X-Forwarded-For", address).send();
+        assertStatus(429, valid);
+        assertRetryAfter(valid);
+        assertStatus(204, put("/rbac/session").rbac("Test throttled2:USER").header("X-Forwarded-For", "10.20.30.41").send());
+    }
+
+    @Test
+    void handshakesCountAgainstTheRateLimitOfTheUser() throws Exception {
+        String rbac = user("limited2");
+        List<HttpResponse<?>> responses = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            responses.add(refusedHandshake("/ws/v1/devices/DEV", rbac, "json"));
+        }
+        List<Integer> statuses = responses.stream().map(HttpResponse::statusCode).toList();
+        assertEquals(List.of(404, 404, 404), statuses.subList(0, 3), statuses.toString());
+        HttpResponse<?> limited = responses.stream().filter(r -> r.statusCode() == 429).findFirst()
+                .orElseThrow(() -> new AssertionError("no 429 in " + statuses));
+        assertRetryAfter(limited);
+    }
+
+    @Test
+    void retryAfterOfARateLimitedRequestIsASecondsCount() throws Exception {
+        String rbac = user("limited");
+        HttpResponse<byte[]> limited = null;
+        for (int i = 0; i < 10 && limited == null; i++) {
+            HttpResponse<byte[]> response = get(DATA).rbac(rbac).send();
+            limited = response.statusCode() == 429 ? response : null;
+        }
+        assertNotNull(limited);
+        assertRetryAfter(limited);
+    }
+
+    @Test
+    void loggingInBeyondTheSessionLimitRevokesTheOldestSession() throws Exception {
+        List<String> ids = new ArrayList<>();
+        for (int i = 0; i < 21; i++) {
+            ids.add(header(put("/rbac/session").rbac("Test sessions1:USER").send(), "Rbac"));
+        }
+        assertStatus(401, get(DATA).rbac(ids.get(0)).send());
+        for (String id : ids.subList(1, ids.size())) {
+            assertStatus(200, get(DATA).rbac(id).send());
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // REST gaps
+    // ---------------------------------------------------------------------------------------------------------------
+
+    @Test
+    void setWritesOneFieldOfTheDevice() throws Exception {
+        HttpResponse<byte[]> response = put("/api/v1/devices/FIELD1/Prop/number").rbac(user("field1"))
+                .json("{\"@type\":\"double_value\",\"value\":6.5}").send();
+        assertStatus(200, response);
+        Stubs.Set set = setOn("FIELD1/Prop#number");
+        assertNotNull(set, "nothing was set on the field");
+        assertEquals(6.5, set.value().castAsSimple().getDouble());
+    }
+
+    private static void assertStamps(HttpResponse<?> response, String selector, String acqStamp, String cycleStamp) {
+        assertEquals(200, response.statusCode());
+        assertEquals(selector, header(response, "Selector"));
+        assertEquals(acqStamp, header(response, "Acq-Stamp"));
+        assertEquals(cycleStamp, header(response, "Cycle-Stamp"));
+    }
+
+    @Test
+    void getInLabViewFormatWorksOnTheDeviceWithADescriptor() throws Exception {
+        HttpResponse<byte[]> response = get("/api/v1/devices/DEV").rbac(user("device2")).descriptor(descriptorOf("Prop", "number")).accept(LABVIEW).send();
+        assertStatus(200, response);
+        assertTrue(header(response, "Content-Type").startsWith(LABVIEW), header(response, "Content-Type"));
+        assertEquals(ByteBuffer.wrap(doubleBytes(1.5)), ByteBuffer.wrap(response.body()));
+        assertStamps(response, "", "111", "222");
+    }
+
+    @Test
+    void getsCarryTheSelectorAndStampsOfTheValue() throws Exception {
+        String rbac = user("stamps1");
+        String selector = "?selector=CPS.USER.SFTPRO1";
+        assertStamps(get(DATA + "/number" + selector).rbac(rbac).send(), "CPS.USER.SFTPRO1", "111", "222");
+        assertStamps(get("/api/v1/devices/DEV" + selector).rbac(rbac).descriptor(descriptorOf("Prop", "number")).accept(LABVIEW).send(),
+                "CPS.USER.SFTPRO1", "111", "222");
+        assertStamps(get(DATA + selector).rbac(rbac).accept(LABVIEW).send(), "CPS.USER.SFTPRO1", "111", "222");
+        for (String path : new String[]{"supercycle", "lsa-cycles"}) {
+            assertStamps(get("/api/v1/timing/domains/CPS/" + path).rbac(rbac).send(), "CPS.USER.SFTPRO1", "1000000000", "2000000000");
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // WebSocket gaps
+    // ---------------------------------------------------------------------------------------------------------------
+
+    @Test
+    void labViewSubscriptionsSendBinaryDataFrames() throws Exception {
+        CompletableFuture<ByteBuffer> first = new CompletableFuture<>();
+        WebSocket socket = socket(user("labview1"), "labview-variant").buildAsync(
+                URI.create("ws://localhost:" + port + "/ws/v1/devices/DEV/Prop?selector=CPS.USER.SFTPRO1"), new WebSocket.Listener() {
+                    @Override
+                    public CompletionStage<?> onBinary(WebSocket webSocket, ByteBuffer data, boolean last) {
+                        first.complete(ByteBuffer.allocate(data.remaining()).put(data).flip());
+                        webSocket.request(1);
+                        return null;
+                    }
+                }).get(30, TimeUnit.SECONDS);
+        try {
+            ByteBuffer frame = first.get(30, TimeUnit.SECONDS);
+            assertEquals(LabVIEWFormat.DATA_MESSAGE, frame.get());
+            assertEquals(111L, frame.getLong());
+            assertEquals(222L, frame.getLong());
+            byte[] selector = new byte[frame.getInt()];
+            frame.get(selector);
+            assertEquals("CPS.USER.SFTPRO1", new String(selector, StandardCharsets.UTF_8));
+            assertEquals(1.5, frame.getDouble());
+            assertEquals(0, frame.remaining());
+        } finally {
+            socket.abort();
+        }
+    }
+
+    @Test
+    void fieldChannelsSendTheFieldValue() throws Exception {
+        OpenSubscription subscription = subscribe("/ws/v1/devices/DEV/Prop/number", user("fieldws1"));
+        JsonObject frame = JsonParser.parseString(subscription.frames().get(0)).getAsJsonObject();
+        assertEquals("data", frame.get("type").getAsString());
+        assertEquals(1.5, frame.getAsJsonObject("value").get("value").getAsDouble(), frame.toString());
+        assertNotNull(Stubs.STARTS.get("DEV/Prop#number"));
+        subscription.socket().abort();
+    }
+
+    @Test
+    void startCycleAndAcquisitionReadyChannelsSendTheCycle() throws Exception {
+        for (String event : new String[]{"start-cycle", "acquisition-ready"}) {
+            OpenSubscription subscription = subscribe("/ws/v1/timing/domains/CPS/" + event, user("timingws-" + event));
+            JsonObject frame = JsonParser.parseString(subscription.frames().get(0)).getAsJsonObject();
+            assertEquals("data", frame.get("type").getAsString(), frame.toString());
+            assertEquals("CPS.USER.SFTPRO1", frame.get("selector").getAsString(), frame.toString());
+            subscription.socket().abort();
+        }
+    }
+
+    @Test
+    void clientMessagesAreIgnored() throws Exception {
+        OpenSubscription subscription = subscribe("/ws/v1/devices/DEV/Prop", user("smallmessage1"));
+        subscription.socket().sendText("hello", true).get(10, TimeUnit.SECONDS);
+        Thread.sleep(700);
+        assertFalse(subscription.closed().isDone(), "closed with " + subscription.closed().getNow(null));
+        subscription.socket().abort();
+    }
+
+    @Test
+    void valuesFarAboveTheClientMessageLimitAreSentWhole() throws Exception {
+        CompletableFuture<String> first = new CompletableFuture<>();
+        StringBuilder parts = new StringBuilder();
+        WebSocket socket = open("/ws/v1/devices/BIG/Prop", user("bigvalue1"), new WebSocket.Listener() {
+            @Override
+            public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+                parts.append(data);
+                if (last) {
+                    first.complete(parts.toString());
+                }
+                webSocket.request(1);
+                return null;
+            }
+        });
+        try {
+            String frame = first.get(30, TimeUnit.SECONDS);
+            assertTrue(frame.length() > 64 * 1024, "frame of " + frame.length() + " chars");
+            JsonObject value = JsonParser.parseString(frame).getAsJsonObject().getAsJsonObject("value");
+            assertEquals(Stubs.BIG_ARRAY, value.getAsJsonObject("array").getAsJsonArray("value").size());
+        } finally {
+            socket.abort();
+        }
+    }
+
+    @Test
+    void clientMessagesAboveEightKiBCloseTheSubscriptionAsTooBig() throws Exception {
+        OpenSubscription subscription = subscribe("/ws/v1/devices/DEV/Prop", user("bigmessage1"));
+        subscription.socket().sendText("x".repeat(9000), true).get(10, TimeUnit.SECONDS);
+        assertEquals(1009, subscription.closed().get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void handshakesFromAForeignOriginAreRefused() throws Exception {
+        CompletableFuture<WebSocket> opening = socket(user("origin1"), "json").header("Origin", "http://evil.example")
+                .buildAsync(URI.create("ws://localhost:" + port + "/ws/v1/devices/DEV/Prop"), new WebSocket.Listener() {
+                });
+        ExecutionException failure = assertThrows(ExecutionException.class, () -> opening.get(30, TimeUnit.SECONDS));
+        assertEquals(403, assertInstanceOf(WebSocketHandshakeException.class, failure.getCause()).getResponse().statusCode());
     }
 }

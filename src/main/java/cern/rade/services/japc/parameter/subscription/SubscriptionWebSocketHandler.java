@@ -1,4 +1,4 @@
-package cern.rade.services.japc.subscription;
+package cern.rade.services.japc.parameter.subscription;
 
 import cern.japc.core.ParameterException;
 import cern.rade.services.codec.CodecException;
@@ -7,6 +7,9 @@ import cern.rade.services.japc.error.ErrorCode;
 import cern.rade.services.japc.error.ErrorLog;
 import cern.rade.services.japc.format.Format;
 import cern.rade.services.japc.stats.Client;
+import cern.rade.services.japc.subscription.SessionAttributes;
+import cern.rade.services.japc.subscription.SubscriptionConnection;
+import cern.rade.services.japc.subscription.SubscriptionInfo;
 import io.micrometer.core.instrument.Metrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

@@ -1,4 +1,4 @@
-package cern.rade.services.japc.subscription;
+package cern.rade.services.japc.parameter.subscription;
 
 import cern.rade.services.japc.ApiPaths;
 import cern.rade.services.japc.parameter.Fields;
@@ -11,6 +11,10 @@ import cern.rade.services.japc.rbac.RbacSession;
 import cern.rade.services.japc.security.RbacAuthentication;
 import cern.rade.services.japc.stats.Client;
 import cern.rade.services.japc.stats.RequestMetrics;
+import cern.rade.services.japc.subscription.OpenSubscriptions;
+import cern.rade.services.japc.subscription.SessionAttributes;
+import cern.rade.services.japc.subscription.SubscriptionHandshake;
+import cern.rade.services.japc.subscription.SubscriptionProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

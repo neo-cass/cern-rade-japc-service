@@ -15,7 +15,7 @@ public class FormatConfiguration implements WebMvcConfigurer {
 
     private final int maxBodyBytes;
 
-    public FormatConfiguration(@Value("${service-properties.max-request-body:16MB}") DataSize maxRequestBody) {
+    public FormatConfiguration(@Value("${service-properties.max-request-body:64MB}") DataSize maxRequestBody) {
         // the body is read into a single array
         if (maxRequestBody.toBytes() <= 0 || maxRequestBody.toBytes() >= Integer.MAX_VALUE) {
             throw new IllegalArgumentException(PROPERTY + " must be positive and under 2GB, but is " + maxRequestBody);

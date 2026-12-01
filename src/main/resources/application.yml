@@ -7,9 +7,14 @@ spring:
     resources:
       add-mappings: false
 
+# Both are set explicitly, which silences springdoc's startup warning about its defaults. Swagger UI needs the api-docs
+# endpoint for its configuration, so it cannot be disabled.
 springdoc:
+  api-docs:
+    enabled: true
   paths-to-exclude: /**
   swagger-ui:
+    enabled: true
     path: /docs/rest
     url: /openapi.yaml
     show-extensions: true
@@ -52,6 +57,8 @@ server:
   port: 8443
   # behind the OpenShift router: use its X-Forwarded-* headers for https redirects and client addresses
   forward-headers-strategy: framework
+  # above the OpenShift router's own cap (about 24 KB of headers, measured 2026-12-01), so the router is the only limit
+  max-http-request-header-size: 32KB
   servlet:
     session:
       persistent: false

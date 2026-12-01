@@ -549,7 +549,7 @@ paths:
         Revokes the cached RBAC session whose cached id was sent, so the id gets 401 from then on. There is no parameter: a client can
         only revoke its own cached RBAC session. A login (`Explicit`, `Kerberos`, `Oauth`) is not accepted here.
         Admins can revoke any cached RBAC session under `/admin/api/sessions`, with the same effect.
-        WebSocket subscriptions already open stay open; admins close them under `/admin/api/subscriptions`.
+        WebSocket subscriptions of that session are closed with 4002 within one ping interval.
         ```
         curl -X DELETE -H 'Rbac: Cached <id>' 'https://<host>/rbac/session'
         ```
@@ -648,7 +648,7 @@ paths:
       summary: Revoke one cached RBAC session
       description: |
         Revokes a cached RBAC session created by `PUT /rbac/session` or by an admin panel SSO login. Its cached id then gets 401,
-        just like after the client's own `DELETE /rbac/session`. Open subscriptions are not closed: use `/admin/api/subscriptions`.
+        just like after the client's own `DELETE /rbac/session`. Its open WebSocket subscriptions are closed with 4002 within one ping interval.
         `handle` is from `GET /admin/api/sessions`.
       parameters:
         - name: handle
@@ -951,11 +951,13 @@ components:
         | 400 | 5001 | Body or `Lv-Type-Descriptor` cannot be decoded. For example: data not matching the descriptor, a marked descriptor with the wrong layout (discrete function that is not a 2D Array of DBL, enum set that is not a Cluster of uniquely labelled Boolean), an enum item name the JAPC enum does not have, an unsigned value out of range, or an enum or enum set sent when the service cannot obtain the JAPC enum type of the parameter (the message names the field, e.g. `JAPC descriptor with enum type required for field mode`) |
         | 400 | 5003 | Malformed request, unknown timing BCD `variant`, `Lv-Type-Descriptor` does not match the path, unknown field in `fields`, device, property or field name that is empty or contains `/`, `#` or a control character, or a wildcard selector (`*` or `|`) on a GET or PUT |
         | 401 | 5002 | No `Rbac` header, invalid `Rbac` header, failed login, expired or invalid token, unknown, revoked or expired cached id (cached RBAC session), or a login scheme (`Explicit`, `Kerberos`, `Oauth`) on any call but `PUT /rbac/session` |
-        | 403 | 5002 | Token lacks the service's required RBAC role (or, for `/rbac/session`, the admin role as well), or RBAC access to the device denied (for a subscription: RBAC does not allow the user to subscribe) |
+        | 403 | 5002 | Token lacks the service's required RBAC role (or, for `/rbac/session`, the admin role as well), or RBAC access to the device denied |
+        | 403 | 5006 | Subscription: RBAC does not allow the user to subscribe to the device and property, because the device's access rules give none of the user's roles the Monitor operation |
+        | 403 | 5007 | Subscription: the device refuses the service account the subscription runs under (the device owner must add an access rule giving its role the Monitor operation) |
         | 404 | 5000 | Device or property not found |
         | 404 | 5003 | Unknown route, unknown timing domain or field, or unknown session handle, user or subscription id in the admin API |
         | 406 | 5003 | `Accept` allows no format the route offers, e.g. LabVIEW on a `/timing` route |
-        | 413 | 5003 | Request body larger than the service accepts (16 MiB unless configured otherwise) |
+        | 413 | 5003 | Request body larger than the service accepts (64 MiB unless configured otherwise) |
         | 415 | 5003 | `Content-Type` not supported by the route |
         | 429 | 5005 | Rate limit of the RBAC user exceeded: requests per second (wait `Retry-After` seconds) or open subscriptions. On `PUT /rbac/session`, or on any call with `Rbac: Token`: too many failed logins or `Token` requests from the client's address (wait `Retry-After` seconds) |
         | 500 | 5001 | Value cannot be encoded in the requested format, e.g. a JAPC type LabVIEW cannot represent |
@@ -1091,8 +1093,10 @@ components:
         | 5003 | Bad request | 400, 404, 406, 413, 415 | 4003 |
         | 5004 | Internal error | 500 | 4004 |
         | 5005 | Rate limited | 429 | none: only answered to requests and handshakes |
+        | 5006 | RBAC does not allow the user to subscribe | 403 | 4006 |
+        | 5007 | The device refuses the subscriber account | 403 | none: only answered to handshakes |
       type: integer
-      enum: [5000, 5001, 5002, 5003, 5004, 5005]
+      enum: [5000, 5001, 5002, 5003, 5004, 5005, 5006, 5007]
       x-error-codes:
         '5000': JAPC error
         '5001': Codec error
@@ -1100,6 +1104,8 @@ components:
         '5003': Bad request
         '5004': Internal error
         '5005': Rate limited
+        '5006': RBAC does not allow the user to subscribe
+        '5007': Device refuses the subscriber account
     LvTypeDescriptor:
       description: |
         base64url, with padding, of the LabVIEW flattened type descriptor (`Flatten To String` type string, big-endian I16 words).

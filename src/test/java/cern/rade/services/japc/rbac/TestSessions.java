@@ -77,8 +77,8 @@ public final class TestSessions {
 
         @Override
         public RbaToken applicationToken() {
-            if (ended) {
-                throw new AuthenticationException("RBAC session has expired. Please log in again");
+            if (ended || !isActive()) {
+                throw new AuthenticationException("RBAC session has expired or was revoked. Please log in again");
             }
             tokenUses.incrementAndGet();
             return RbaToken.EMPTY_TOKEN;

@@ -172,8 +172,12 @@ build_image:
   extends: .paas
   variables:
     IMAGE_TAG: $CI_COMMIT_SHORT_SHA
+    CPU_REQUEST: 250m
+    MEMORY_REQUEST: 768Mi
+    CPU_LIMIT: "1"
+    MEMORY_LIMIT: 1Gi
   script:
-    - sed -e "s|\${APP_NAME}|$APP_NAME|g" -e "s|\${IMAGE}|$CI_REGISTRY_IMAGE:$IMAGE_TAG|g" deploy/app.yaml | oc apply -f -
+    - sed -e "s|\${APP_NAME}|$APP_NAME|g" -e "s|\${IMAGE}|$CI_REGISTRY_IMAGE:$IMAGE_TAG|g" -e "s|\${CPU_REQUEST}|$CPU_REQUEST|g" -e "s|\${MEMORY_REQUEST}|$MEMORY_REQUEST|g" -e "s|\${CPU_LIMIT}|$CPU_LIMIT|g" -e "s|\${MEMORY_LIMIT}|$MEMORY_LIMIT|g" deploy/app.yaml | oc apply -f -
     - sed -e "s|\${APP_NAME}|$APP_NAME|g" deploy/app-route.yaml | oc apply -f -
     - oc rollout status deployment/$APP_NAME --timeout=5m
     - HOST=$(oc get route $APP_NAME -o jsonpath='{.spec.host}')
@@ -224,6 +228,13 @@ deploy_production:
   variables:
     APP_NAME: $PROD_APP_NAME
     IMAGE_TAG: $CI_COMMIT_TAG
+    # Project quota is 4 CPU / 8Gi of requests and a rolling update briefly runs two production pods, so two must fit
+    # next to staging, two review apps and the other pods. The CPU limit is the LimitRange maximum and costs no quota.
+    # Memory limit equals the request: the heap is 75% of the limit and memory above the request is not guaranteed.
+    CPU_REQUEST: 1500m
+    MEMORY_REQUEST: 2560Mi
+    CPU_LIMIT: "12"
+    MEMORY_LIMIT: 2560Mi
   needs:
     - job: build_docs
       artifacts: false
@@ -233,7 +244,7 @@ deploy_production:
       artifacts: false
   resource_group: production
   script:
-    - sed -e "s|\${APP_NAME}|$APP_NAME|g" -e "s|\${IMAGE}|$CI_REGISTRY_IMAGE:$IMAGE_TAG|g" deploy/app.yaml | oc apply -f -
+    - sed -e "s|\${APP_NAME}|$APP_NAME|g" -e "s|\${IMAGE}|$CI_REGISTRY_IMAGE:$IMAGE_TAG|g" -e "s|\${CPU_REQUEST}|$CPU_REQUEST|g" -e "s|\${MEMORY_REQUEST}|$MEMORY_REQUEST|g" -e "s|\${CPU_LIMIT}|$CPU_LIMIT|g" -e "s|\${MEMORY_LIMIT}|$MEMORY_LIMIT|g" deploy/app.yaml | oc apply -f -
     # no generated-host Route (deploy/app-route.yaml) for production; remove the one an earlier version of this job created
     - oc delete route/$APP_NAME --ignore-not-found
     - oc rollout status deployment/$APP_NAME --timeout=5m

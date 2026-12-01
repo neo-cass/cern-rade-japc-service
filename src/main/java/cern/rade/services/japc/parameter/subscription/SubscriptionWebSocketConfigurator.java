@@ -1,6 +1,8 @@
-package cern.rade.services.japc.subscription;
+package cern.rade.services.japc.parameter.subscription;
 
 import cern.rade.services.japc.ApiPaths;
+import cern.rade.services.japc.subscription.SubscriptionManager;
+import cern.rade.services.japc.subscription.SubscriptionProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

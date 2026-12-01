@@ -22,7 +22,7 @@ these clients, just a second secret, an extra request and in-memory state, plus 
   are validated on every request.
 - Failed `Token` requests count toward the per-address login failure limit, like failed logins.
 - Subscriptions are checked at the handshake. For a cached session RBAC is asked again each time the service renews the
-  user's token, and the WebSocket is closed (4002) if the answer is now no, or if the session was revoked or has ended.
+  user's token, and the WebSocket is closed (4006) if the answer is now no, or (4002) if the session was revoked or has ended.
   A `Token` is never renewed, so its subscriptions are closed when the token expires. The check runs in the ping loop of
   `SubscriptionManager`, so a revoked session or an expired `Token` ends the subscription within one ping interval, and a
   removed role within the token lifetime (12 h). Timing subscriptions have no device to ask RBAC about; they are closed

@@ -1,10 +1,12 @@
-package cern.rade.services.japc.subscription;
+package cern.rade.services.japc.parameter.subscription;
 
+import cern.rade.services.japc.error.ErrorCode;
+import cern.rade.services.japc.error.RefusedException;
 import cern.rade.services.japc.parameter.ParameterAddress;
 import cern.rade.services.japc.rbac.RbacSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.access.AccessDeniedException;
+import org.springframework.http.HttpStatus;
 
 import java.time.Instant;
 
@@ -25,7 +27,7 @@ final class SubscriptionAccess {
     }
 
     /**
-     * @throws AccessDeniedException if RBAC refuses the user; a session that was revoked or has ended is an RBAC
+     * @throws RefusedException if RBAC refuses the user; a session that was revoked or has ended is an RBAC
      *                               authentication error
      */
     synchronized void require() {
@@ -39,7 +41,8 @@ final class SubscriptionAccess {
         logger.info("Subscription {}: user={}, parameter={}, selector={}, authorized={}",
                 checkedTokenExpiry == null ? "join" : "recheck", user.user(), address.parameterName(), address.selector(), authorized);
         if (!authorized) {
-            throw new AccessDeniedException("RBAC does not allow " + user.user() + " to subscribe to " + address.parameterName());
+            throw new RefusedException(ErrorCode.SUBSCRIBE_DENIED, HttpStatus.FORBIDDEN, "RBAC does not allow " + user.user()
+                    + " to subscribe to " + address.parameterName() + ": the device's access rules give none of the user's roles the Monitor operation");
         }
         checkedTokenExpiry = tokenExpiry;
     }

@@ -1,7 +1,8 @@
-package cern.rade.services.japc.error;
+package cern.rade.services.japc.format;
 
 import cern.rade.services.codec.CodecException;
-import cern.rade.services.japc.format.Formats;
+import cern.rade.services.japc.error.ErrorCode;
+import cern.rade.services.japc.error.ErrorLog;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

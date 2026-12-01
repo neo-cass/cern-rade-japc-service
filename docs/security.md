@@ -29,7 +29,7 @@ claim to be, or with more rights than RBAC gives them.
 | Forged or expired `Rbac: Token` | Signature checked against the RBAC environment's keys before the token is cached; cache entries end at the token's end time; failures count toward the same per-address limit as logins | `TokenValidationCache`, `RbacGateway`, `RbacHeaderFilter` |
 | Flooding by one user | Token bucket per RBAC user, limit on open subscriptions per user, 429 | `RateLimiter` |
 | Flooding by one address | Router limits per IP | `deploy/route.yaml` |
-| Oversized request | Bodies above `max-request-body` (16 MiB by default) are refused with 413; headers above Tomcat's 8 KiB default never arrive; WebSocket input is limited to 8 KiB and ignored | `Format.readBody`, `SubscriptionWebSocketConfigurator` |
+| Oversized request | Bodies above `max-request-body` (64 MiB by default) are refused with 413; headers above 32 KB never arrive (the OpenShift router already refuses those above about 24 KB); WebSocket messages from clients are ignored, and one above 8 KiB closes the connection with 1009 | `Format.readBody`, `SubscriptionWebSocketConfigurator` |
 | Malformed LabVIEW data or descriptor | Lengths are checked against the available data before allocating; any decoding failure is a 400 | rade-codec |
 | JSON deserialisation attacks | Values are decoded by type name (`@type`) to JAPC value types only; no class names from the client | rade-codec `JSONCodec` |
 | Parameter name injection | Device, property and field may not contain `/`, `#` or control characters | `ParameterAddress` |

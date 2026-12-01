@@ -26,7 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 /**
- * The error codes of the service (5000 to 5005) and the only mapping from an exception to its code, HTTP status and
+ * The error codes of the service (5000 to 5007) and the only mapping from an exception to its code, HTTP status and
  * client message.
  */
 public enum ErrorCode {
@@ -35,7 +35,9 @@ public enum ErrorCode {
     RBAC_ERROR(5002),
     BAD_REQUEST(5003),
     INTERNAL_ERROR(5004),
-    RATE_LIMITED(5005);
+    RATE_LIMITED(5005),
+    SUBSCRIBE_DENIED(5006),
+    SUBSCRIBER_DENIED(5007);
 
     private static final int MAX_CLOSE_REASON_BYTES = 123;
     private final int value;
@@ -64,6 +66,9 @@ public enum ErrorCode {
     }
 
     public static ErrorCode of(Throwable e) {
+        if (e instanceof RefusedException refused) {
+            return refused.code();
+        }
         if (e instanceof RateLimitedException) {
             return RATE_LIMITED;
         }
@@ -91,6 +96,9 @@ public enum ErrorCode {
     }
 
     public static HttpStatusCode httpStatus(Throwable e) {
+        if (e instanceof RefusedException refused) {
+            return refused.status();
+        }
         if (e instanceof HttpMessageNotReadableException) {
             return HttpStatus.BAD_REQUEST;
         }

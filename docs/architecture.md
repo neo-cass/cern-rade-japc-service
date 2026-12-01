@@ -17,18 +17,19 @@ All under `cern.rade.services.japc`. One package per feature; a feature owns its
 |---|---|---|
 | (root) | Application entry point, route constants, static pages. | `InitialiseService`, `ApiPaths` |
 | `parameter` | GET and SET of a device parameter. | `ParameterEndpoint`, `ParameterService` |
-| `subscription` | WebSocket subscriptions on devices, and what every WebSocket feature shares: handshake, ping loop, the list of open subscriptions. | `SubscriptionHandshakeInterceptor`, `SubscriptionManager`, `SubscriptionAccess`, `OpenSubscriptions` |
+| `parameter.subscription` | WebSocket subscriptions on devices. | `SubscriptionHandshakeInterceptor`, `SubscriptionService`, `SubscriptionAccess` |
+| `subscription` | What every WebSocket feature shares: handshake, ping loop, the list of open subscriptions. Depends on no feature. | `SubscriptionHandshake`, `SubscriptionManager`, `OpenSubscriptions` |
 | `timing` | The timing system through timing-client: REST reads and WebSocket events, one encoder per format. | `TimingEndpoint`, `TimingConnection`, `TimingListeners`, `TimingGateway` |
 | `security` | Filter chains, `Rbac` header authentication, `/rbac/session`, SSO for the admin panel. | `SecurityConfiguration`, `RbacHeaderFilter` |
 | `rbac` | RBAC sessions, login schemes, the gateway to the CERN RBAC libraries. | `RbacSession`, `RbacLoginService`, `RbacGateway` |
-| `format` | Wire formats (JSON, LabVIEW) and content negotiation. | `Format`, `Formats` |
-| `error` | Error codes, HTTP status mapping, the global exception handler. | `ErrorCode`, `ErrorHandler` |
+| `format` | Wire formats (JSON, LabVIEW), content negotiation, the global exception handler. | `Format`, `Formats`, `ErrorHandler` |
+| `error` | Error codes, HTTP status mapping. | `ErrorCode` |
 | `ratelimit` | Per-user request and subscription limits. | `RateLimiter` |
 | `stats` | Request metrics and log, gauges. | `RequestInterceptor`, `RequestMetrics` |
 | `admin` | Admin API behind the admin panel. | `AdminEndpoint`, `AdminService` |
 
-Dependencies point one way: controllers → services → `rbac` / JAPC. `format` and `error` are used by everything and
-depend on nothing but rade-codec. Only `RbacGateway` calls the CERN RBAC client; only `TimingGateway` calls timing-client; only `ParameterProvider`
+Dependencies point one way: controllers → services → `rbac` / JAPC. `format` and `error` are used by everything;
+`format` depends on `error`, and `error` only on rade-codec and the exceptions it maps. Only `RbacGateway` calls the CERN RBAC client; only `TimingGateway` calls timing-client; only `ParameterProvider`
 creates JAPC parameters.
 
 ## A GET or SET request

@@ -50,6 +50,17 @@ class ErrorCodeTest {
     }
 
     @Test
+    void aRefusalStatesItsOwnCodeStatusAndCloseCode() {
+        RefusedException refused = new RefusedException(ErrorCode.SUBSCRIBER_DENIED, HttpStatus.FORBIDDEN, "no Monitor");
+
+        assertEquals(ErrorCode.SUBSCRIBER_DENIED, ErrorCode.of(refused));
+        assertEquals(HttpStatus.FORBIDDEN, ErrorCode.httpStatus(refused));
+        assertEquals("no Monitor", ErrorCode.message(refused));
+        assertEquals(4007, ErrorCode.of(refused).closeStatus("x").getCode());
+        assertEquals(4006, ErrorCode.SUBSCRIBE_DENIED.closeStatus("x").getCode());
+    }
+
+    @Test
     void rateLimitedIs429() {
         cern.rade.services.japc.ratelimit.RateLimitedException limited = new cern.rade.services.japc.ratelimit.RateLimitedException("slow down");
 

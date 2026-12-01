@@ -1,14 +1,19 @@
-package cern.rade.services.japc.subscription;
+package cern.rade.services.japc.parameter.subscription;
 
 import cern.japc.core.*;
 import cern.japc.core.factory.SelectorFactory;
 import cern.japc.value.ParameterValue;
+import cern.rade.services.japc.error.ErrorCode;
+import cern.rade.services.japc.error.RefusedException;
 import cern.rade.services.japc.parameter.ParameterAddress;
 import cern.rade.services.japc.parameter.ParameterProvider;
 import cern.rade.services.japc.rbac.RbacSession;
+import cern.rade.services.japc.subscription.SubscriptionProperties;
+import cern.rbac.client.authentication.AuthenticationException;
 import io.micrometer.core.instrument.Metrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 
 
 import java.util.concurrent.LinkedBlockingQueue;
@@ -21,6 +26,8 @@ import java.util.concurrent.TimeoutException;
 public class SubscriptionService implements ParameterValueListener {
     private final ParameterProvider parameters;
     private final String parameterName;
+    private final String device;
+    private final String property;
     private final String selectorName;
     private Parameter parameter;
     private Selector selector;
@@ -39,6 +46,8 @@ public class SubscriptionService implements ParameterValueListener {
                                SubscriptionProperties properties){
         this.parameters = parameters;
         this.parameterName = address.parameterName();
+        this.device = address.device();
+        this.property = address.property();
         this.selectorName = address.selector();
         this.subscriber = subscriber;
         this.queueSize = properties.queueSize();
@@ -104,19 +113,31 @@ public class SubscriptionService implements ParameterValueListener {
     /**
      * Initialises the subscription, starts monitoring and waits for the first update.
      * @throws ParameterException if the subscription could not be started, reported an exception, or sent no first update in time.
+     * @throws RefusedException if the device refuses the subscriber account
      */
     public void execute() throws ParameterException {
         init();
-        subscribe();
         try {
+            subscribe();
             if (!awaitUpdate(firstUpdateTimeout)) {
                 throw new ParameterException(parameterName, "No first update from " + parameterName + " within " + firstUpdateTimeout + " ms", new TimeoutException());
             }
         } catch (RuntimeException e) {
             stopSubscription();
+            // An AuthenticationException is the subscriber account's own login failing, not the device refusing it
+            if (subscriber != null && ErrorCode.of(e) == ErrorCode.RBAC_ERROR && !(e instanceof AuthenticationException)) {
+                throw subscriberDenied(e);
+            }
             throw e;
         }
         this.executed = true;
+    }
+
+    private RefusedException subscriberDenied(RuntimeException cause) {
+        return new RefusedException(ErrorCode.SUBSCRIBER_DENIED, HttpStatus.FORBIDDEN,
+                "The device " + device + " refuses this service the subscription to " + device + "/" + property
+                        + ": the device owner must add an access rule on " + device + "/" + property + " that gives the role "
+                        + String.join(", ", subscriber.roles()) + " the Monitor operation, on the role alone (no location or application)", cause);
     }
 
     public Latest latest() {

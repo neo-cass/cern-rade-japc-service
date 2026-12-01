@@ -1,11 +1,11 @@
-package cern.rade.services.japc.subscription;
+package cern.rade.services.japc.parameter.subscription;
 
+import cern.rade.services.japc.error.RefusedException;
 import cern.rade.services.japc.parameter.ParameterAddress;
 import cern.rade.services.japc.rbac.TestSessions;
 import cern.rade.services.japc.rbac.TestSessions.TestSession;
 import cern.rbac.client.authentication.AuthenticationException;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.access.AccessDeniedException;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,7 +29,7 @@ class SubscriptionAccessTest {
     @Test
     void joinIsRefusedWhenRbacRefuses() {
         user.authorize((device, property) -> false);
-        assertThrows(AccessDeniedException.class, access::require);
+        assertThrows(RefusedException.class, access::require);
     }
 
     @Test
@@ -47,7 +47,7 @@ class SubscriptionAccessTest {
         user.authorize((device, property) -> false);
         assertDoesNotThrow(access::require);
         user.renewToken();
-        assertThrows(AccessDeniedException.class, access::require);
+        assertThrows(RefusedException.class, access::require);
     }
 
     @Test
@@ -55,8 +55,8 @@ class SubscriptionAccessTest {
         access.require();
         user.authorize((device, property) -> false);
         user.renewToken();
-        assertThrows(AccessDeniedException.class, access::require);
-        assertThrows(AccessDeniedException.class, access::require);
+        assertThrows(RefusedException.class, access::require);
+        assertThrows(RefusedException.class, access::require);
     }
 
     @Test
