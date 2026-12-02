@@ -114,5 +114,5 @@ it), so that subscriptions accept wildcard selectors; selectors without a wildca
 ## Tests
 
 `EndpointTest` runs only when `APP_URL` is set: `APP_URL` (e.g. `https://host/api/v1`), `SUB_URL`
-(`wss://host/ws/v1`) and `PMA_PASSWORD` (password of the test account). It writes to the `RADE.TEST` devices and
-must never point at production.
+(`wss://host/ws/v1`) and `PMA_PASSWORD` (password of the test account). It writes only to the `RADE.TEST` devices, so it also
+runs against production (`test_production`).

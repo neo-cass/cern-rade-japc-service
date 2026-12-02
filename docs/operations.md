@@ -24,7 +24,7 @@ oc create secret generic rade-services-japc-subscriber -n rade-services --from-l
 1. Merge to the default branch; check staging (`test_deployed` runs `EndpointTest` against it).
 2. Tag the commit. The tag pipeline builds, tests and builds the image.
 3. Run `deploy_production` manually. It applies `deploy/app.yaml`, waits for the rollout, then points the production
-   route at it. `smoke_production` checks `/readyz` and `/openapi.yaml`.
+   route at it. `smoke_production` checks `/readyz` and `/openapi.yaml`, and `test_production` runs `EndpointTest` against production.
    Pod resources are job variables in `.gitlab-ci.yml` (`.deploy` for review apps and staging, `deploy_production`),
    substituted into `deploy/app.yaml`.
 4. The war is also published to the CBNG Maven repository (`publish_war`).

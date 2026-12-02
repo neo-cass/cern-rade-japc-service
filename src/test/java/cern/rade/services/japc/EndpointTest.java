@@ -28,8 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * End-to-end tests against a running service and the RADE test devices. Only runs when {@code APP_URL} is set. It sets
- * values: never point it at production.
+ * End-to-end tests against a running service: review apps, staging and production. Only runs when {@code APP_URL} is
+ * set. It writes only to the RADE.TEST test devices.
  */
 @EnabledIfEnvironmentVariable(named = "APP_URL", matches = ".+")
 class EndpointTest {

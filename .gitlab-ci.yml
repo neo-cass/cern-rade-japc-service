@@ -11,7 +11,7 @@ variables:
 #   feature branch: review app (deploy_review -> test_deployed), stopped after a week or with stop_review
 #   default branch: staging    (deploy_staging -> test_deployed), the stable pre-production environment
 #   tag (release):  the same build/test jobs, then a manual deploy_production (deployment japc) that
-#                   also points the production URL at it, followed by a read-only smoke_production
+#                   also points the production URL at it, followed by smoke_production and test_production (EndpointTest)
 #   every pipeline: publish_war (after test_war) publishes the Spring Boot war as cern.rade.services:japc to the
 #                   Maven repositories of CBNG: Pro on a tag (no PRO alias: nothing resolves japc:PRO), Development
 #                   (<branch>-SNAPSHOT) on a branch. Automatic, independent of the manual deploy_production.
@@ -113,7 +113,7 @@ test_deployed:
     - job: deploy_staging
       optional: true
   script:
-    - ./gradlew test
+    - ./gradlew test --tests 'cern.rade.services.japc.EndpointTest'
   rules:
     - if: $CI_COMMIT_BRANCH
 
@@ -258,7 +258,7 @@ deploy_production:
     - if: $CI_COMMIT_TAG
       when: manual
 
-# Read-only: no device GET/SET. EndpointTest (test_deployed) writes to RADE.TEST and must never run against production.
+# Read-only: no device GET/SET; test_production runs EndpointTest, which writes only to the RADE.TEST devices.
 # /readyz and /openapi.yaml are public paths served on the route port (8443), unlike /actuator/** on 8081.
 smoke_production:
   extends: .paas
@@ -276,5 +276,19 @@ smoke_production:
     - HOST=$(oc get route japc-prod -o jsonpath='{.spec.host}')
     - curl -fsS --retry 12 --retry-delay 5 --retry-all-errors https://$HOST/readyz | tee /dev/stderr | grep -q '"status":"UP"'
     - curl -fsS --retry 3 --retry-delay 5 --retry-all-errors -o /dev/null https://$HOST/openapi.yaml
+  rules:
+    - if: $CI_COMMIT_TAG
+
+test_production:
+  extends: .endpoint_tests
+  stage: smokeProduction
+  needs:
+    - job: deploy_production
+      artifacts: false
+  variables:
+    APP_URL: https://rade-services-japc.web.cern.ch/api/v1
+    SUB_URL: wss://rade-services-japc.web.cern.ch/ws/v1
+  script:
+    - ./gradlew test --tests 'cern.rade.services.japc.EndpointTest'
   rules:
     - if: $CI_COMMIT_TAG
