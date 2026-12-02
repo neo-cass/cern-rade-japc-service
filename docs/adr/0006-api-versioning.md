@@ -11,7 +11,7 @@ yet new clients should not have to hard-code a version to get the current API.
 
 - Every API version has its own path prefix: `/api/v1`, `/ws/v1`. A version is only added for a change that breaks
   existing clients; additions go into the current version.
-- The unversioned prefixes `/api` and `/ws` always serve the latest version. Today that is v1.
+- The unversioned prefixes `/api` and `/ws` always serve the latest version, v1.
 - Device routes live under `/devices` and timing routes under `/timing`, after the version prefix, so a version can
   never be read as a device name. A version that does not exist is 404, on REST and on WebSocket.
 - WebSocket handlers are registered like REST controllers: one handler per resource, each with its own list of

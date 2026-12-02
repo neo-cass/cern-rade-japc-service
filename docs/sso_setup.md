@@ -128,8 +128,9 @@ What SSO needs, and nothing else. Paths are relative to `src/main/java/cern/rade
 implementation("org.springframework.boot:spring-boot-starter-security:$springBootVersion")
 implementation("org.springframework.boot:spring-boot-starter-oauth2-client:$springBootVersion")
 // already present for RBAC; OAuth2ExchangeClient (token exchange) is in rbac-util
-implementation("cern.accsoft.security:rbac-client:10.11.1")
-implementation("cern.accsoft.security:rbac-util:10.11.1")
+implementation("cern.accsoft.security:rbac-client:PRO")
+implementation("cern.accsoft.security:rbac-common:PRO")
+implementation("cern.accsoft.security:rbac-util:PRO")
 ```
 
 ### Configuration
@@ -212,8 +213,8 @@ public OidcUser loadUser(OidcUserRequest request) {
 }
 ```
 
-- `rbac/gateway/RbacGateway.exchangeForRbac` → `OAuth2ExchangeClient.getInstance().exchange(clientId, clientSecret,
-  userAccessToken)` (rbac-util). The target audience comes from `rbac.env` (default PRO → `rbac-pro`).
+- `rbac/gateway/RbacGateway.exchangeForRbac` → `OAuth2ExchangeClient.create(configuration.getRuntimeConfiguration())
+  .exchange(clientId, clientSecret, userAccessToken)` (rbac-util). The target audience comes from `rbac.env` (default PRO → `rbac-pro`).
 - `rbac/login/OauthLogin` → `AuthenticationClient.loginMasterOauth(token, lifetime)`, then the usual renewable RBAC
   session.
 - `RbacOidcUser` = `DefaultOidcUser` whose authorities are the RBAC roles, plus the `RbacSession` (used by logout and

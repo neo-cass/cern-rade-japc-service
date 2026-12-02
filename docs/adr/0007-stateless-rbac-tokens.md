@@ -21,8 +21,9 @@ these clients, just a second secret, an extra request and in-memory state, plus 
   token's own end time. Invalid tokens are never cached. `token-cache-max-entries` (20000) bounds it; beyond it tokens
   are validated on every request.
 - Failed `Token` requests count toward the per-address login failure limit, like failed logins.
-- Subscriptions are checked at the handshake. For a cached session RBAC is asked again each time the service renews the
-  user's token, and the WebSocket is closed (4006) if the answer is now no, or (4002) if the session was revoked or has ended.
+- Subscriptions are checked at the handshake. For a cached session the check is repeated each time the service renews the
+  user's token: the WebSocket is closed (4002) if the renewed token lacks the required role or the session was revoked or
+  has ended, and (4006) if RBAC no longer lets the user subscribe.
   A `Token` is never renewed, so its subscriptions are closed when the token expires. The check runs in the ping loop of
   `SubscriptionManager`, so a revoked session or an expired `Token` ends the subscription within one ping interval, and a
   removed role within the token lifetime (12 h). Timing subscriptions have no device to ask RBAC about; they are closed

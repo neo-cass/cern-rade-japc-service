@@ -10,10 +10,14 @@ claim to be, or with more rights than RBAC gives them.
 - **Authentication.** RBAC. A client logs in at `PUT /rbac/session` with one of the `Rbac` login schemes and receives
   a cached id; see [ADR 1](adr/0001-rbac-header-and-cached-sessions.md). A client holding its own RBAC token sends it as
   `Rbac: Token` on every request instead, with no session; see [ADR 7](adr/0007-stateless-rbac-tokens.md). The admin panel logs in with CERN SSO and the
-  SSO token is exchanged for an RBAC login; setup and the forms involved are in [sso_setup.md](sso_setup.md).
+  SSO token is exchanged for an RBAC login; setup and the forms involved are in [sso_setup.md](sso_setup.md). The admin
+  API also accepts `Rbac: Cached` and `Rbac: Token`, from users with the admin role.
 - **Authorisation, twice.** The service requires an RBAC role to use the API (`required-role`) and another for the
-  admin API (`admin-role`). The device server then applies its own RBAC rules to the user's token, which the service
-  forwards with every JAPC call. The service never uses a token of its own for device access.
+  admin API (`admin-role`). The device server applies its own RBAC rules to the user's token, which the service
+  forwards with every GET and SET. Device subscriptions run under the service account `rsjapcsubs`, after RBAC has
+  allowed the user to subscribe (see [ADR 8](adr/0008-subscriptions-under-one-service-account.md)). Timing reads
+  (REST and WebSocket) also run under `rsjapcsubs`, with no per-user RBAC check beyond the required role. The service
+  never uses that account for a GET or SET of a device.
 - **Default deny.** A path that no matcher in `SecurityConfiguration` names is refused.
 
 ## What protects what
@@ -27,13 +31,13 @@ claim to be, or with more rights than RBAC gives them.
 | Session pile-up | At most `sessions-per-user` sessions per user; sessions whose id was never handed out are dropped | `RbacSessionRegistry` |
 | Password guessing through the service | Failed logins are limited per client address (`login-failures-per-minute`); beyond it every login from the address gets 429 | `RateLimiter`, `RbacHeaderFilter` |
 | Forged or expired `Rbac: Token` | Signature checked against the RBAC environment's keys before the token is cached; cache entries end at the token's end time; failures count toward the same per-address limit as logins | `TokenValidationCache`, `RbacGateway`, `RbacHeaderFilter` |
-| Flooding by one user | Token bucket per RBAC user, limit on open subscriptions per user, 429 | `RateLimiter` |
+| Flooding by one user | Token bucket per RBAC user on GET and PUT under `/api/**` and on WebSocket handshakes, limit on open subscriptions per user, 429. `/rbac/session` and `/admin/api` have no per-user bucket, only the login-failure limit per address | `RateLimiter`, `RequestInterceptor` |
 | Flooding by one address | Router limits per IP | `deploy/route.yaml` |
 | Oversized request | Bodies above `max-request-body` (64 MiB by default) are refused with 413; headers above 32 KB never arrive (the OpenShift router already refuses those above about 24 KB); WebSocket messages from clients are ignored, and one above 8 KiB closes the connection with 1009 | `Format.readBody`, `SubscriptionWebSocketConfigurator` |
 | Malformed LabVIEW data or descriptor | Lengths are checked against the available data before allocating; any decoding failure is a 400 | rade-codec |
 | JSON deserialisation attacks | Values are decoded by type name (`@type`) to JAPC value types only; no class names from the client | rade-codec `JSONCodec` |
 | Parameter name injection | Device, property and field may not contain `/`, `#` or control characters | `ParameterAddress` |
-| Information leak in errors | Internal errors (5004) return a fixed message; the cause is only logged | `ErrorCode.message` |
+| Information leak in errors | Internal errors (5004) return a fixed message and a random error id; the cause is only logged, next to that id | `ErrorCode.message`, `ErrorLog` |
 | Log forging | Line breaks in messages are escaped by the log pattern | `log4j2-*.yml` |
 | Cross-site request forgery | API: no cookies, credentials are a custom header a browser cannot send cross-site. Admin panel: CSRF token on state-changing requests | `SecurityConfiguration` |
 | Cross-site WebSocket hijacking | Authentication by header, which browsers cannot set on a WebSocket; Spring rejects foreign `Origin` | `SubscriptionWebSocketConfigurator` |
@@ -57,10 +61,10 @@ variables.
 
 ## Known limitations
 
-Accepted for now; each is a client-visible change that needs agreement with client owners before it is closed.
+Accepted limitations; each is a client-visible change that needs agreement with client owners before it is closed.
 
-1. **A removed role takes up to one token lifetime to end an open subscription.** RBAC is asked again when the user's
-   token is renewed (12 h by default, see [ADR 7](adr/0007-stateless-rbac-tokens.md)). A revoked or expired session, or an
+1. **A removed role takes up to one token lifetime to end an open subscription.** The required role and RBAC are checked
+   again when the user's token is renewed (12 h by default, see [ADR 7](adr/0007-stateless-rbac-tokens.md)). A revoked or expired session, or an
    expired `Token`, closes the subscription, device or timing, within one ping interval. An admin can close subscriptions
    at any time.
 2. **Sessions are lost on restart.** Clients must log in again on 401.

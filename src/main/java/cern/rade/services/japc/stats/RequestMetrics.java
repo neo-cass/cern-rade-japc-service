@@ -33,9 +33,10 @@ public class RequestMetrics {
     public void record(Client client, Operation operation, String target, int status, long startNanos) {
         long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
         registry.counter(REQUESTS, "operation", operation.name(), "user", client.user(), "status", String.valueOf(status)).increment();
-        // Successful GETs are most of the traffic and already counted above: DEBUG keeps them out of MONIT unless this
-        // logger is set to DEBUG (LOGGING_LEVEL_CERN_RADE_SERVICES_JAPC_STATS_REQUESTMETRICS=DEBUG).
-        Level level = operation == Operation.GET && status < 400 ? Level.DEBUG : Level.INFO;
+        // Successful GETs are most of the traffic and already counted above, and 429s come in bursts: DEBUG keeps them out
+        // of MONIT unless this logger is set to DEBUG (LOGGING_LEVEL_CERN_RADE_SERVICES_JAPC_STATS_REQUESTMETRICS=DEBUG).
+        boolean quiet = operation == Operation.GET && status < 400 || status == HttpStatus.TOO_MANY_REQUESTS.value();
+        Level level = quiet ? Level.DEBUG : Level.INFO;
         // key-values become attributes of the OTLP log record in MONIT OpenSearch
         logger.atLevel(level).addKeyValue("user", client.user()).addKeyValue("address", client.address())
                 .addKeyValue("operation", operation).addKeyValue("target", target)

@@ -6,7 +6,7 @@ import java.util.List;
  * Route prefixes and path patterns of the API, shared by the controllers and the security configuration.
  * <p>
  * Every API version has its own prefix ({@code /api/v1}, {@code /ws/v1}). The unversioned prefixes {@code /api} and
- * {@code /ws} always serve the latest version, today v1. When a v2 is added, its controllers list
+ * {@code /ws} always serve the latest version, v1. When a v2 is added, its controllers list
  * {@code {API, API_V2}} and the v1 controllers keep only {@code API_V1}.
  */
 public final class ApiPaths {

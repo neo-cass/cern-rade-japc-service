@@ -38,7 +38,8 @@ public final class SecurityErrorWriter {
     public static void write(HttpServletRequest request, HttpServletResponse response, HttpStatus status, ErrorCode code,
                              String message) throws IOException {
         String origin = request.getMethod() + " " + request.getRequestURI();
-        ErrorLog.log(logger, origin, status, message, null);
+        // the address is only logged: it is not part of the response, whose source is the origin
+        ErrorLog.log(logger, origin + " from " + request.getRemoteAddr(), status, message, null);
         code.count(request.getHeader(WebSocketHttpHeaders.SEC_WEBSOCKET_PROTOCOL) == null ? "rest" : "websocket", status);
         try {
             ResponseEntity<byte[]> error = format(request).errorResponse(status, code, origin, message);

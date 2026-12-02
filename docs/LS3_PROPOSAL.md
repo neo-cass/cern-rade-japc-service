@@ -13,15 +13,15 @@ Every subscription runs as the service account `rsjapcsubs`. JAPC already shares
 | Service account | `rsjapcsubs` (CERN service account, password in an OpenShift secret) |
 | Role, held only by `rsjapcsubs` | `RADE-SERVICES-JAPC-SUBSCRIBER` |
 | What device owners grant that role | `monitor` only, never `set` or `get`, in their RBAC access rules |
-| Used for | Subscriptions only; GET and PUT keep running as the user (`RbacSession.runAs`) |
+| Used for | Subscriptions and the timing API (REST reads and listeners); GET and PUT keep running as the user (`RbacSession.runAs`) |
 
 Most subscriptions are not RBAC protected, so only protected device classes need the new rule.
 
 **Flow for each subscription request (WebSocket handshake):**
 
 1. The user is logged in and holds `RADE-SERVICES-JAPC-USER` (checked today by `SecurityConfiguration`).
-2. The service calls `AuthorizationClient.isAuthorized(AuthorizationRequest)` with the user's token, the device, the property, operation `SUBSCRIBE` (`monitor`) and checking policy `LENIENT`. This API is in rbac-client 10.11.1 and 11.0.0-SNAPSHOT.
-3. If it returns false, the handshake is refused with `RBAC_ERROR` and nothing is subscribed.
+2. The service calls `AuthorizationClient.isAuthorized(AuthorizationRequest)` with the user's token, the device, the property, operation `SUBSCRIBE` (`monitor`) and checking policy `LENIENT`. This API is in rbac-client 10.11.1 and 11.0.0-SNAPSHOT (versions at the time of the proposal).
+3. If it returns false, the handshake is refused with 403 and error 5006 (`SUBSCRIBE_DENIED`) and nothing is subscribed.
 4. If true, the handshake creates the client's own `SubscriptionService`, as today, but starts it under `rsjapcsubs` instead of the user. JAPC joins it to a running subscription for the same parameter and selector, or starts one.
 5. Each client keeps its own `SubscriptionService` and queue, as today.
 
@@ -33,7 +33,7 @@ Most subscriptions are not RBAC protected, so only protected device classes need
 - Re-check when a user's token is renewed and close their WebSocket if the answer is now false. `tokenLifetime` (default 12h) bounds how long a removed role keeps working.
 - Log user, parameter, selector and the check result for every join. Devices only ever see `rsjapcsubs`, so this log is the only record of who received the data.
 - Rules on device classes must be on the role alone. A rule that also restricts location or application would refuse `rsjapcsubs`, whose token comes from the pod.
-- If a protected device has no rule for the role, the subscription fails with an RBAC error and the user sees it. There is no fallback to the user's own token, so there is one code path.
+- If a protected device has no rule for the role, the subscription is refused with 403 and error 5007 and the user sees it. There is no fallback to the user's own token, so there is one code path.
 - The per-user subscription limit counts each client's `SubscriptionService`, so it already covers shared subscriptions.
 
 **Code changes:**
@@ -46,7 +46,7 @@ Most subscriptions are not RBAC protected, so only protected device classes need
 
 Subscriptions accept wildcard selectors, resolved by JAPC to the matching timing users.
 
-- Dependency: `cern.japc:japc-svc-timing:3.0.0-SNAPSHOT`, which holds `TimingWildcardSelectorResolver` and brings `cern.timing:timing-client:2.0.0-SNAPSHOT`. JAPC 9's `ParameterFactory` loads the resolver by class name.
+- Dependency (versions at the time of the proposal): `cern.japc:japc-svc-timing:3.0.0-SNAPSHOT`, which holds `TimingWildcardSelectorResolver` and brings `cern.timing:timing-client:2.0.0-SNAPSHOT`. JAPC 9's `ParameterFactory` loads the resolver by class name.
 - Enable with the JAPC property `japc.default.wildcard.subscription.on=true`, so every parameter is wrapped in `WildcardParameterDecorator`. Selectors without a wildcard pass through unchanged.
 - Syntax, from the resolver: `*` in the last part (`CPS.USER.*`, `CPS.USER.SFT*`), and `|` to list several (`CPS.USER.LHC1|CPS.USER.LHC2`). Each part must match `[A-Z]{3}\.[A-Z0-9_]{2,}\.[A-Z0-9_*]+`.
 - The wildcard is resolved once, when the subscription starts. A user added to the domain later is not picked up until the client resubscribes.
@@ -71,13 +71,13 @@ LSA and InCA devices need no new route: from 1 Dec, GET, PUT and subscriptions o
 
 **Why it works:** JAPC 9 looks each device up in CCDB, reads its server and the creator class configured for that server, and builds the matching parameter. The client never names a protocol or service.
 
-| Device server | Example device | JAPC creator (CCDB) | Library in japc-new |
+| Device server | Example device | JAPC creator (CCDB) | Library in japc-new (version at the time of the proposal) |
 | --- | --- | --- | --- |
 | FESA server | `PR.BMEAS-B-DS` | RDA3 | `japc-ext-cmwrda3` 9.0.1-SNAPSHOT |
 | `virtual_ps` (LSA) | `PR.dP_P_BGI/MomentumSpread` | `RemoteParameterCreator`, REST `http://PS-INCA-SERVER.cern.ch:8495/japc` + JMS `jms-psinca-pro1:61650` | `japc-ext-remote` 9.0.1-SNAPSHOT |
 | `inca_ps` (InCA) | `T08.BLM101/Acquisition` | `IncaExtParameterCreator` | `japc-ext-inca` 17.0.0-SNAPSHOT |
 
-**Already done on branch `ls3-baseline`:** JAPC 9.0.1-SNAPSHOT, `japc-ext-remote` 9.0.1-SNAPSHOT (no longer depends on Spring remoting) and `japc-ext-inca` 17.0.0-SNAPSHOT are dependencies; the build and its 151 tests pass. All LS3 dependencies are snapshots until their releases.
+**Already done on branch `ls3-baseline`:** JAPC 9.0.1-SNAPSHOT, `japc-ext-remote` 9.0.1-SNAPSHOT (no longer depends on Spring remoting) and `japc-ext-inca` 17.0.0-SNAPSHOT were dependencies at the time of the proposal; the build and its 151 tests passed. All LS3 dependencies were snapshots until their releases.
 
 **What was tested (27 Nov, from cwe-513-vml301, read-only):**
 

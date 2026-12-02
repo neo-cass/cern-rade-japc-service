@@ -43,6 +43,13 @@ public record RbacProperties(
         sessionLifetime = capped("session-lifetime", sessionLifetime, MAX_SESSION_LIFETIME);
     }
 
+    /**
+     * The message of the 403 for a token without {@code role}, also used when a subscription's token loses it.
+     */
+    public static String roleRequired(String role) {
+        return "RBAC role " + role + " required";
+    }
+
     public boolean idleTimeoutEnabled() {
         return !sessionIdleTimeout.isZero();
     }

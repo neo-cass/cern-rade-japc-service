@@ -7,6 +7,7 @@ import cern.rade.services.japc.parameter.ParameterProvider;
 import cern.rade.services.japc.error.ErrorCode;
 import cern.rade.services.japc.format.Format;
 import cern.rade.services.japc.ratelimit.RateLimiter;
+import cern.rade.services.japc.rbac.RbacProperties;
 import cern.rade.services.japc.rbac.RbacSession;
 import cern.rade.services.japc.security.RbacAuthentication;
 import cern.rade.services.japc.stats.Client;
@@ -46,17 +47,19 @@ public class SubscriptionHandshakeInterceptor extends SubscriptionHandshake {
     private final SubscriptionProperties properties;
     private final ParameterProvider parameters;
     private final RbacSession subscriber;
+    private final String requiredRole;
     private final Logger logger = LoggerFactory.getLogger(SubscriptionHandshakeInterceptor.class);
 
     public SubscriptionHandshakeInterceptor(RequestMetrics requestMetrics, RateLimiter rateLimiter,
                                             OpenSubscriptions subscriptions, Clock clock,
                                             SubscriptionProperties properties, ParameterProvider parameters,
-                                            ObjectProvider<RbacSession> subscriberSession) {
+                                            ObjectProvider<RbacSession> subscriberSession, RbacProperties rbac) {
         super(requestMetrics, rateLimiter, subscriptions);
         this.clock = clock;
         this.properties = properties;
         this.parameters = parameters;
         this.subscriber = subscriberSession.getIfAvailable();
+        this.requiredRole = rbac.requiredRole();
     }
 
     @Override
@@ -87,7 +90,7 @@ public class SubscriptionHandshakeInterceptor extends SubscriptionHandshake {
         String field = vars.get("field");
 
         ParameterAddress address = new ParameterAddress(vars.get("device"), property, field, selector);
-        SubscriptionAccess access = new SubscriptionAccess(RbacAuthentication.required(), address);
+        SubscriptionAccess access = new SubscriptionAccess(RbacAuthentication.required(), requiredRole, address);
         access.require();
         SubscriptionService subscriptionService = new SubscriptionService(parameters, address, subscriber, properties);
         subscriptionService.execute();

@@ -13,6 +13,7 @@ import cern.rade.services.japc.subscription.SubscriptionInfo;
 import cern.timing.client.TimingValue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.PingMessage;
 import org.springframework.web.socket.WebSocketMessage;
@@ -68,8 +69,7 @@ public class TimingConnection implements SubscriptionConnection {
         try {
             leave = listeners.join(domain, event, this::enqueue);
         } catch (Exception e) {
-            logError(e);
-            close(ErrorCode.of(e).closeStatus(ErrorCode.message(e)));
+            close(ErrorCode.of(e).closeStatus(logError(e)));
             return;
         }
         sendService.submit(this::sendUpdates);
@@ -93,8 +93,7 @@ public class TimingConnection implements SubscriptionConnection {
                 logger.warn("Timing {} ({}): could not send to client: {}", getId(), origin, e.getMessage());
                 close(CloseStatus.SERVER_ERROR);
             } catch (Exception e) {
-                logError(e);
-                close(ErrorCode.of(e).closeStatus(ErrorCode.message(e)));
+                close(ErrorCode.of(e).closeStatus(logError(e)));
             }
         }
     }
@@ -103,15 +102,18 @@ public class TimingConnection implements SubscriptionConnection {
     private WebSocketMessage<?> frame(TimingValue<?> value) throws CodecException {
         if (value.hasException()) {
             Exception e = TimingViews.error(value);
-            logError(e);
-            return format.errorFrame(ErrorCode.of(e), origin, ErrorCode.message(e));
+            return format.errorFrame(ErrorCode.of(e), origin, logError(e));
         }
         return encoder.dataFrame(TimingViews.data(value));
     }
 
-    private void logError(Exception e) {
-        ErrorLog.log(logger, "Timing " + getId() + " (" + origin + ")", e);
-        ErrorCode.of(e).count("websocket", ErrorCode.httpStatus(e));
+    /**
+     * @return the message to send to the client
+     */
+    private String logError(Exception e) {
+        HttpStatusCode status = ErrorCode.httpStatus(e);
+        ErrorCode.of(e).count("websocket", status);
+        return ErrorLog.log(logger, "Timing " + getId() + " (" + origin + ")", status, e);
     }
 
     private void close(CloseStatus closeStatus) {
@@ -163,8 +165,7 @@ public class TimingConnection implements SubscriptionConnection {
         try {
             user.applicationToken();
         } catch (Exception e) {
-            logError(e);
-            close(ErrorCode.of(e).closeStatus(ErrorCode.message(e)));
+            close(ErrorCode.of(e).closeStatus(logError(e)));
         }
     }
 

@@ -50,7 +50,7 @@ Per RBAC user. `0` disables a limit.
 
 | Property | Default | Meaning |
 |---|---|---|
-| `requests-per-second` | `50` | GET, SET and subscription handshakes together. |
+| `requests-per-second` | `50` | GET and SET under `/api/**` and subscription handshakes together. |
 | `burst` | `100` | Requests allowed at once before the rate applies. |
 | `subscriptions-per-user` | `200` | Open subscriptions per user. |
 | `requests-per-second-by-user.<user>` | none | Override of `requests-per-second` for one user, e.g. an account shared by many machines. |

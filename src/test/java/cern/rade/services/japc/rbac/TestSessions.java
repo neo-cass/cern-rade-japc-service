@@ -23,7 +23,7 @@ public final class TestSessions {
 
     public static final class TestSession extends RbacSession {
         private final String user;
-        private final Set<String> roles;
+        private volatile Set<String> roles;
         private final AtomicInteger tokenUses = new AtomicInteger();
         private final AtomicInteger authorizationChecks = new AtomicInteger();
         private volatile BiPredicate<String, String> authorized = (device, property) -> true;
@@ -41,6 +41,13 @@ public final class TestSessions {
          */
         public void authorize(BiPredicate<String, String> authorized) {
             this.authorized = authorized;
+        }
+
+        /**
+         * Sets the roles of the user's token, as when RBAC issues the renewed token with other ones.
+         */
+        public void roles(String... roles) {
+            this.roles = Set.of(roles);
         }
 
         /**

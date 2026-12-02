@@ -79,9 +79,9 @@ public abstract class SubscriptionHandshake implements HandshakeInterceptor {
 
     protected void rejectClient(Format format, ServerHttpRequest request, ServerHttpResponse response, HttpStatusCode status, ErrorCode errorCode, String message, Throwable cause) throws CodecException, IOException {
         String origin = "GET " + request.getURI().getPath();
-        ErrorLog.log(logger, "Subscription handshake " + origin, status, message, cause);
+        String clientMessage = ErrorLog.log(logger, "Subscription handshake " + origin, status, message, cause);
         errorCode.count("websocket", status);
-        format.writeError(response, status, errorCode, origin, message);
+        format.writeError(response, status, errorCode, origin, clientMessage);
     }
 
     @Override

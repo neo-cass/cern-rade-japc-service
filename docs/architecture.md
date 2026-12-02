@@ -1,7 +1,7 @@
 # Architecture
 
-One Spring Boot application, one process, no database. It translates HTTP and WebSocket requests into JAPC calls made
-with the caller's RBAC token.
+One Spring Boot application, one process, no database. It translates HTTP and WebSocket requests into JAPC calls: GET and
+SET with the caller's RBAC token, subscriptions and timing under the subscriber service account.
 
 ```
 client ──TLS──► OpenShift router ──HTTP :8443──► security filters ──► controller ──► service ──► JAPC ──► device
@@ -23,7 +23,7 @@ All under `cern.rade.services.japc`. One package per feature; a feature owns its
 | `security` | Filter chains, `Rbac` header authentication, `/rbac/session`, SSO for the admin panel. | `SecurityConfiguration`, `RbacHeaderFilter` |
 | `rbac` | RBAC sessions, login schemes, the gateway to the CERN RBAC libraries. | `RbacSession`, `RbacLoginService`, `RbacGateway` |
 | `format` | Wire formats (JSON, LabVIEW), content negotiation, the global exception handler. | `Format`, `Formats`, `ErrorHandler` |
-| `error` | Error codes, HTTP status mapping. | `ErrorCode` |
+| `error` | Error codes, HTTP status mapping, error logging. | `ErrorCode`, `ErrorLog` |
 | `ratelimit` | Per-user request and subscription limits. | `RateLimiter` |
 | `stats` | Request metrics and log, gauges. | `RequestInterceptor`, `RequestMetrics` |
 | `admin` | Admin API behind the admin panel. | `AdminEndpoint`, `AdminService` |
@@ -38,14 +38,15 @@ creates JAPC parameters.
    `RbacSession`, or reads `Rbac: Token`, checks it through `TokenValidationCache` and builds an unregistered
    `RbacSession` for this request only. It puts the session in the security context with its RBAC roles as authorities. No header, unknown id or
    missing role ends here with 401 or 403, written by `SecurityErrorWriter` in the client's format.
-2. **Rate limit and metrics** (`RequestInterceptor`). One token bucket per RBAC user; over the limit gives 429.
+2. **Rate limit and metrics** (`RequestInterceptor`). One token bucket per RBAC user, for GET and PUT under `/api/**`
+   only; over the limit gives 429.
 3. **Controller** (`ParameterEndpoint`). Spring's message converters (`JSONConverter`, `LabVIEWConverter`) decode the
    body. The controller builds a `ParameterAddress`, which rejects malformed names.
 4. **Service** (`ParameterService`). Creates the JAPC parameter and runs the call inside `RbacSession.callAs`, which
    puts the session's token where the JAPC libraries look for it, for the duration of the call.
 5. **Response**. The controller returns a value object; the converter for the negotiated format encodes it.
-6. **Errors**. Any exception reaches `ErrorHandler`, which asks `ErrorCode` for the status and code, logs, counts
-   and writes the error in the client's format.
+6. **Errors**. Any exception reaches `ErrorHandler`, which asks `ErrorCode` for the status and code, logs it
+   once through `ErrorLog`, counts it and writes the error in the client's format.
 
 ## A subscription
 
@@ -55,8 +56,8 @@ creates JAPC parameters.
    failure is answered as an HTTP error; no socket is opened.
 3. `SubscriptionManager` creates a `SubscriptionWebSocketHandler` for the connection. It sends the held value, then
    every update, from a bounded queue that drops the oldest update when the client is too slow.
-4. The manager pings every client and has `SubscriptionAccess` check it again, which asks RBAC when the user's token was
-   renewed; Tomcat closes a connection from which nothing arrives within the idle timeout. See
+4. The manager pings every client and has `SubscriptionAccess` check it again, which checks the required role and asks RBAC when the
+   user's token was renewed; Tomcat closes a connection from which nothing arrives within the idle timeout. See
    [ADR 7](adr/0007-stateless-rbac-tokens.md) and [ADR 8](adr/0008-subscriptions-under-one-service-account.md).
 5. Closing, by either side or by an admin, stops the JAPC subscription.
 
@@ -78,7 +79,7 @@ request, validated once per token by `TokenValidationCache` (kept until the toke
 
 | Chain | Paths | Authentication | State |
 |---|---|---|---|
-| admin | `/admin/**`, `/oauth2/**`, `/login/**`, `/logout` | CERN SSO browser session, or `Rbac: Cached`; admin role | HTTP session, CSRF token |
+| admin | `/admin/**`, `/oauth2/**`, `/login/**`, `/logout` | CERN SSO browser session, or `Rbac: Cached` / `Rbac: Token`; admin role | HTTP session, CSRF token |
 | api | everything else | `Rbac` header; user role (`/api`, `/ws`), user or admin role (`/rbac`) | stateless |
 
 Paths not listed as public or matched above are denied.

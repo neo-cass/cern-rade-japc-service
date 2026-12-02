@@ -23,6 +23,12 @@ import jakarta.servlet.WriteListener;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.Logger;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Property;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.GrantedAuthority;
@@ -33,6 +39,7 @@ import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -152,6 +159,31 @@ class RbacHeaderFilterTest {
         assertEquals(401, filter("PUT", "/rbac/session", "Unknown abc").status);
         assertEquals(401, filter("GET", "/api/v1/devices/DEV/PROP", "Explicit").status);
         assertNull(seenByChain.get());
+    }
+
+    @Test
+    void rejectionIsLoggedWithTheClientAddressAndNotAnsweredWithIt() throws Exception {
+        Logger logger = (Logger) LogManager.getLogger(SecurityErrorWriter.class);
+        List<String> lines = new ArrayList<>();
+        AbstractAppender appender = new AbstractAppender("capture", null, null, true, Property.EMPTY_ARRAY) {
+            @Override
+            public void append(LogEvent event) {
+                lines.add(event.getMessage().getFormattedMessage());
+            }
+        };
+        appender.start();
+        logger.addAppender(appender);
+        Level level = logger.getLevel();
+        logger.setLevel(Level.INFO);
+        try {
+            StubResponse response = filter("GET", "/api/v1/devices/DEV/PROP", "Cached unknown", "10.0.0.7");
+            assertEquals(1, lines.size(), lines.toString());
+            assertTrue(lines.get(0).startsWith("GET /api/v1/devices/DEV/PROP from 10.0.0.7 failed with 401: "), lines.get(0));
+            assertFalse(response.body().contains("10.0.0.7"), response.body());
+        } finally {
+            logger.setLevel(level);
+            logger.removeAppender(appender);
+        }
     }
 
     @Test

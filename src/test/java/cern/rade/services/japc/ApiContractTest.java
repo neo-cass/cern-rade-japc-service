@@ -752,7 +752,7 @@ class ApiContractTest {
         Call boom = get("/api/v1/devices/BOOM/Prop").rbac(rbac);
         HttpResponse<byte[]> response = boom.send();
         error = assertError(500, 5004, boom, response);
-        assertEquals("Internal error", error.get("message").getAsString());
+        assertTrue(error.get("message").getAsString().matches("Internal error, id [0-9a-f]{12}"), error.toString());
         assertFalse(text(response).contains("secret"), text(response));
     }
 

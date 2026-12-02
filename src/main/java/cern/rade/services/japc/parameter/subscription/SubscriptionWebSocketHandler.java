@@ -13,6 +13,7 @@ import cern.rade.services.japc.subscription.SubscriptionInfo;
 import io.micrometer.core.instrument.Metrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.web.socket.*;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 
@@ -68,14 +69,12 @@ public class SubscriptionWebSocketHandler implements SubscriptionConnection {
             try {
                 sendData(waitForUpdate);
             } catch (ParameterException e) {
-                logError(e);
-                sendError(e);
+                sendError(e, logError(e));
             } catch (IOException e) {
                 logger.warn("Subscription {} ({}): could not send to client: {}", ID, origin, e.getMessage());
                 close(CloseStatus.SERVER_ERROR);
             } catch (Exception e) {
-                logError(e);
-                close(ErrorCode.of(e).closeStatus(ErrorCode.message(e)));
+                close(ErrorCode.of(e).closeStatus(logError(e)));
             }
         }
     }
@@ -89,17 +88,21 @@ public class SubscriptionWebSocketHandler implements SubscriptionConnection {
         Metrics.counter("japc.subscription.updates.sent", "format", format.subprotocol()).increment();
     }
 
-    private void logError(Exception e) {
-        ErrorLog.log(logger, "Subscription " + ID + " (" + origin + ")", e);
-        ErrorCode.of(e).count("websocket", ErrorCode.httpStatus(e));
+    /**
+     * @return the message to send to the client
+     */
+    private String logError(Exception e) {
+        HttpStatusCode status = ErrorCode.httpStatus(e);
+        ErrorCode.of(e).count("websocket", status);
+        return ErrorLog.log(logger, "Subscription " + ID + " (" + origin + ")", status, e);
     }
 
-    private void sendError(Exception e) {
+    private void sendError(Exception e, String message) {
         try {
-            session.sendMessage(format.errorFrame(ErrorCode.of(e), origin, ErrorCode.message(e)));
+            session.sendMessage(format.errorFrame(ErrorCode.of(e), origin, message));
         } catch (Exception sendException) {
             logger.warn("Subscription {} ({}): could not send error to client: {}", ID, origin, sendException.getMessage());
-            close(ErrorCode.of(e).closeStatus(ErrorCode.message(e)));
+            close(ErrorCode.of(e).closeStatus(message));
         }
     }
 
@@ -157,8 +160,7 @@ public class SubscriptionWebSocketHandler implements SubscriptionConnection {
         try {
             access.require();
         } catch (Exception e) {
-            logError(e);
-            close(ErrorCode.of(e).closeStatus(ErrorCode.message(e)));
+            close(ErrorCode.of(e).closeStatus(logError(e)));
         }
     }
 

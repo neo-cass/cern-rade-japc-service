@@ -63,7 +63,6 @@ public class SubscriptionManager implements WebSocketHandler, SubProtocolCapable
     }
 
     private void removeDead(WebSocketSession session, SubscriptionConnection handler, CloseStatus status) {
-        logger.warn("Subscription {}: {}, closing it", handler.getId(), status.getReason());
         try {
             handler.closeSession(status);
         } catch (IOException | IllegalStateException e) {

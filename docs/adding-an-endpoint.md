@@ -15,7 +15,8 @@ Copy an existing one. `ParameterEndpoint.get` with `ParameterService.get` is the
 
 Add the path to `ApiPaths` if it is new. Decide which filter chain serves it (`SecurityConfiguration`):
 
-- under `/api/**`: authenticated, user role, rate-limited and counted automatically;
+- under `/api/**`: authenticated, user role; GET and PUT are rate-limited and counted automatically, other methods
+  (POST, DELETE, ...) are not and need an `Operation` and a mapping in `RequestInterceptor` first;
 - under `/admin/api/**`: authenticated, admin role;
 - anything else is **denied** until you add a matcher in `apiFilterChain`. Never use `permitAll` for a route that
   reaches a device.
@@ -43,11 +44,13 @@ public AcquiredParameterValue get(ParameterAddress address, RbacSession session)
 ```java
 @GetMapping({ApiPaths.DEVICE_PROPERTY, ApiPaths.DEVICE_PROPERTY_FIELD})
 public ResponseEntity<NamedValue> get(@PathVariable("device") String device, ...) throws ParameterException {
-    AcquiredParameterValue acquired = parameters.get(new ParameterAddress(device, property, field, selector),
+    AcquiredParameterValue acquired = parameters.get(address(device, property, field, selector),
             RbacAuthentication.required());
-    return ResponseEntity.ok().headers(stamps(acquired)).body(new NamedValue(...));
+    return ResponseEntity.ok().headers(responseHeaders(acquired)).body(new NamedValue(...));
 }
 ```
+
+`address(...)` builds the `ParameterAddress` and answers 400 to a wildcard selector, which only subscriptions accept.
 
 - Get the caller with `RbacAuthentication.required()`.
 - Return a value object, not bytes. For a device value return `NamedValue` (encoded by whichever format the client
@@ -56,7 +59,9 @@ public ResponseEntity<NamedValue> get(@PathVariable("device") String device, ...
 
 ### 4. A new error
 
-If the failure is a new exception type, add it to `ErrorCode.of` and `ErrorCode.httpStatus`. Reuse the six codes.
+If the failure is a new exception type, add it to `ErrorCode.of` and `ErrorCode.httpStatus`. Reuse the existing codes (5000 to 5007).
+The log level follows the HTTP status (see [operations.md](operations.md)): an exception that `ErrorCode` does not know is an
+internal error (500) with an error id, so map only the client's mistakes to a 4xx.
 
 ### 5. Tests
 

@@ -113,7 +113,7 @@ public class SubscriptionService implements ParameterValueListener {
     /**
      * Initialises the subscription, starts monitoring and waits for the first update.
      * @throws ParameterException if the subscription could not be started, reported an exception, or sent no first update in time.
-     * @throws RefusedException if the device refuses the subscriber account
+     * @throws RefusedException if the device refuses the subscriber account, or the subscriber account cannot log in
      */
     public void execute() throws ParameterException {
         init();
@@ -124,9 +124,16 @@ public class SubscriptionService implements ParameterValueListener {
             }
         } catch (RuntimeException e) {
             stopSubscription();
-            // An AuthenticationException is the subscriber account's own login failing, not the device refusing it
-            if (subscriber != null && ErrorCode.of(e) == ErrorCode.RBAC_ERROR && !(e instanceof AuthenticationException)) {
-                throw subscriberDenied(e);
+            if (subscriber != null) {
+                // This service only uses the subscriber's token, so an AuthenticationException is its own login failing,
+                // which the end user cannot fix: an internal error, not the 401 of the user's session
+                if (e instanceof AuthenticationException) {
+                    throw new RefusedException(ErrorCode.INTERNAL_ERROR, HttpStatus.INTERNAL_SERVER_ERROR,
+                            "The subscriber account could not get an RBAC token", e);
+                }
+                if (ErrorCode.of(e) == ErrorCode.RBAC_ERROR) {
+                    throw subscriberDenied(e);
+                }
             }
             throw e;
         }

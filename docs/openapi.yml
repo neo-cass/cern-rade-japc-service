@@ -14,7 +14,7 @@ info:
     | `application/labview-variant` | LabVIEW flattened data (see `LabVIEWData`), described by the `Lv-Type-Descriptor` header (see `LvTypeDescriptor`). |
 
     The response format is selected with `Accept`, the request body format with `Content-Type`.
-    Errors use the same format as the request (see `Error`).
+    Errors are in the format selected by `Accept`; if `Accept` is absent or `*/*`, in the format of the request body, or JSON if the body has none (see `Error`).
 
     Examples:
     ```
@@ -25,8 +25,9 @@ info:
     ```
 
     Every request needs an RBAC login (see the `Rbac` security scheme) whose token has the service's required RBAC role.
-    Log in once with `PUT /rbac/session` (credentials or an RBAC token in the `Rbac` header). The service keeps that login as a cached RBAC session
+    Log in once with `PUT /rbac/session` (`Rbac: Explicit`, `Kerberos` or `Oauth`). The service keeps that login as a cached RBAC session
     and answers with `Rbac: Cached <id>`. Send that header on every other call. Logging in on the other calls is rejected with 401.
+    A client that holds its own RBAC token sends `Rbac: Token <base64url(token)>` on every call instead and does not log in.
 
     Subscriptions: [WebSocket API](/docs/websocket). Specifications: [/openapi.yaml](/openapi.yaml), [/asyncapi.yaml](/asyncapi.yaml).
 security:
@@ -35,7 +36,7 @@ servers:
   - url: /api/v1
     description: |
       This deployment. Every API version has its own prefix. The unversioned prefix `/api` always serves the latest
-      version, today v1: a client that cannot follow a new version must use `/api/v1`. `/api/v<n>` of a version that
+      version, v1: a client that cannot follow a new version must use `/api/v1`. `/api/v<n>` of a version that
       does not exist is 404.
 tags:
   - name: RBAC session
@@ -458,7 +459,7 @@ paths:
       tags: [Timing]
       operationId: timingSelector
       summary: Check a selector
-      description: Whether the selector is valid, and the selectors a wildcard stands for now.
+      description: Whether the selector is valid, and the selectors a wildcard stands for at the time of the request.
       responses:
         '200':
           description: The check.
@@ -496,6 +497,8 @@ paths:
         machine it was issued to): it stops working when it expires, and the client must obtain a new one.
 
         With `Rbac: Cached <id>` the same id is returned again.
+
+        A login whose user has neither the required role nor the admin role is answered 403 and never gets a cached id: the service drops that session.
 
         Failed logins are limited per client address (10 per minute by default); failed `Token` requests count too. Once the
         limit is reached, every login and `Token` request from that address gets 429 with code 5005 and `Retry-After`, until
@@ -616,7 +619,7 @@ paths:
       tags: [Admin]
       operationId: adminRevokeAllSessions
       summary: Revoke all cached RBAC sessions
-      description: Like `DELETE /rbac/session` for every cached RBAC session. Open subscriptions are not closed. Includes the panel's own login.
+      description: Like `DELETE /rbac/session` for every cached RBAC session. Open WebSocket subscriptions of those sessions are closed with 4002 within one ping interval. Includes the panel's own login.
       responses:
         '204':
           description: Revoked. Their cached ids now get 401, so clients must log in again.
@@ -628,7 +631,7 @@ paths:
       tags: [Admin]
       operationId: adminRevokeUserSessions
       summary: Revoke all cached RBAC sessions of one user
-      description: Like `DELETE /rbac/session` for each of the user's cached RBAC sessions. Open subscriptions are not closed.
+      description: Like `DELETE /rbac/session` for each of the user's cached RBAC sessions. Their open WebSocket subscriptions are closed with 4002 within one ping interval.
       parameters:
         - name: user
           in: path
@@ -752,7 +755,7 @@ components:
         | `Cached <id>` | Id of the cached RBAC session, returned in the `Rbac` response header of `PUT /rbac/session`. | every call |
 
         A login scheme (`Explicit`, `Kerberos`, `Oauth`) on any other call is rejected with 401. The service renews a cached RBAC session for up to a year,
-        so its cached id keeps working; a cached RBAC session unused for 24 hours is dropped, and so is the oldest one of a user above the
+        so its cached id keeps working; a cached RBAC session unused for 24 hours is dropped, and so is the least recently used one of a user above the
         per-user limit. Cached RBAC sessions are held in memory by the serving instance and are lost on restart.
       x-rbac-schemes: [Explicit, Kerberos, Oauth, Cached, Token]
   parameters:
@@ -934,7 +937,7 @@ components:
     Set:
       description: Value set. No body.
     AdminError:
-      description: '401 without an RBAC login, 403 without the admin role, 404 for an unknown cached RBAC session (handle) or subscription.'
+      description: '401 without an RBAC login, 403 without the admin role, 404 for an unknown cached RBAC session (handle), a user without cached sessions, or an unknown subscription.'
       content:
         application/json:
           schema:
@@ -961,7 +964,7 @@ components:
         | 415 | 5003 | `Content-Type` not supported by the route |
         | 429 | 5005 | Rate limit of the RBAC user exceeded: requests per second (wait `Retry-After` seconds) or open subscriptions. On `PUT /rbac/session`, or on any call with `Rbac: Token`: too many failed logins or `Token` requests from the client's address (wait `Retry-After` seconds) |
         | 500 | 5001 | Value cannot be encoded in the requested format, e.g. a JAPC type LabVIEW cannot represent |
-        | 500 | 5004 | Internal error. The message is always `Internal error`; the cause is in the service log |
+        | 500 | 5004 | Internal error. The message is always `Internal error, id <id>`, where `<id>` is 12 hexadecimal characters and is different each time; the cause is in the service log next to the same id |
         | 502 | 5000 | Device or middleware error, or a timing value that holds an exception |
         | 504 | 5000 | Device timeout |
       headers:
@@ -1337,7 +1340,7 @@ components:
       properties:
         parameter: {type: string, description: 'Device, property and field, e.g. `DEVICE/Property#field`'}
         selector: {type: string}
-        clients: {type: integer, description: Clients that currently have this parameter and selector open}
+        clients: {type: integer, description: Clients that have this parameter and selector open}
     AdminClientRequests:
       type: object
       properties:

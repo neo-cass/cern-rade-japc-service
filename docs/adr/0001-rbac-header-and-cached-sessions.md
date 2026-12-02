@@ -28,4 +28,4 @@ request.
 - A password crosses the network once per login instead of once per request.
 - A restart, or a second replica, loses the sessions: clients must handle 401 by logging in again. See ADR 5.
 - The cached id must be protected like a password (TLS, `Cache-Control: no-store`, never logged).
-- Open WebSocket subscriptions are authenticated at the handshake only. Revoking a session does not close them.
+- Open WebSocket subscriptions are authenticated at the handshake and checked again on every ping: a revoked or ended session closes them with 4002 (see [ADR 7](0007-stateless-rbac-tokens.md)).

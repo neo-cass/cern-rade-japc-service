@@ -22,9 +22,9 @@ public class ErrorHandler {
     public ResponseEntity<byte[]> handleException(Exception e, HttpServletRequest request) throws CodecException {
         HttpStatusCode status = ErrorCode.httpStatus(e);
         String origin = request.getMethod() + " " + request.getRequestURI();
-        ErrorLog.log(logger, origin, status, e);
+        String message = ErrorLog.log(logger, origin, status, e);
         ErrorCode code = ErrorCode.of(e);
         code.count("rest", status);
-        return Formats.negotiate(request).errorResponse(status, code, origin, ErrorCode.message(e));
+        return Formats.negotiate(request).errorResponse(status, code, origin, message);
     }
 }

@@ -29,7 +29,7 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 import java.util.stream.Stream;
 
 /**
- * Two filter chains: the admin panel and admin API (browser session or {@code Rbac: Cached} header,
+ * Two filter chains: the admin panel and admin API (browser session, {@code Rbac: Cached} or {@code Rbac: Token} header,
  * admin role), and everything else (stateless, {@code Rbac} header, user role for the API and subscriptions, user or
  * admin role for {@code /rbac/session}, the only place where a client logs in).
  */
@@ -87,7 +87,7 @@ public class SecurityConfiguration {
                 .exceptionHandling(exceptions -> exceptions
                         .defaultAuthenticationEntryPointFor(SecurityErrorWriter.unauthorized(LOGIN_REQUIRED),
                                 PathPatternRequestMatcher.withDefaults().matcher(ApiPaths.ADMIN_API + "/**"))
-                        .accessDeniedHandler(SecurityErrorWriter.forbidden(roleRequired(role))))
+                        .accessDeniedHandler(SecurityErrorWriter.forbidden(RbacProperties.roleRequired(role))))
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(LOGIN_PATHS).permitAll()
                         .anyRequest().hasAuthority(RbacTokenSupport.roleAuthority(role)));
@@ -123,7 +123,7 @@ public class SecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(SecurityErrorWriter.unauthorized(LOGIN_REQUIRED))
-                        .accessDeniedHandler(SecurityErrorWriter.forbidden(roleRequired(role))))
+                        .accessDeniedHandler(SecurityErrorWriter.forbidden(RbacProperties.roleRequired(role))))
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .requestMatchers(ApiPaths.API + "/**", ApiPaths.WS + "/**").hasAuthority(RbacTokenSupport.roleAuthority(role))
@@ -152,9 +152,5 @@ public class SecurityConfiguration {
      */
     private static boolean carriesRbacCredentials(HttpServletRequest request) {
         return request.getHeader(RbacHeaders.HEADER) != null;
-    }
-
-    private static String roleRequired(String role) {
-        return "RBAC role " + role + " required";
     }
 }
