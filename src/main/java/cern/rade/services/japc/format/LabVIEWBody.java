@@ -7,13 +7,14 @@ import cern.rade.services.codec.labview.LVDataDecoder;
 import cern.rade.services.common.containers.labview.LVTypeDescriptor;
 
 import java.nio.ByteBuffer;
+import java.util.function.Supplier;
 
 /**
  * The body of a LabVIEW request, kept flattened until it can be decoded.
  * <p>
  * LabVIEW enums and enum sets only carry the names of their items, so decoding them needs the JAPC enum type of the
  * parameter, which is only known once the endpoint has resolved the device and property. The converter therefore
- * only reads the type descriptor and the bytes, and the endpoint decodes them with {@link #decode(ValueDescriptor)}.
+ * only reads the type descriptor and the bytes, and the endpoint decodes them with {@link #decode(Supplier)}.
  * <p>
  * Instances are immutable and can be decoded more than once.
  */
@@ -57,13 +58,13 @@ public final class LabVIEWBody {
      * Decodes the data.
      *
      * @param valueDescriptor the JAPC descriptor of the parameter: its property descriptor if the type descriptor
-     *                        is a cluster, otherwise the descriptor of the field. Only consulted for enums and enum
-     *                        sets, may be null if the data has none.
+     *                        is a cluster, otherwise the descriptor of the field. Only called for enums and enum
+     *                        sets, and at most once; may supply null.
      * @return a map value for a cluster, otherwise a simple value
      * @throws CodecException if the data does not match the type descriptor, or an enum needs a JAPC enum type that
      *                        {@code valueDescriptor} does not provide
      */
-    public ParameterValue decode(ValueDescriptor valueDescriptor) throws CodecException {
+    public ParameterValue decode(Supplier<ValueDescriptor> valueDescriptor) throws CodecException {
         return LVDataDecoder.decode(ByteBuffer.wrap(data), descriptor, valueDescriptor);
     }
 }

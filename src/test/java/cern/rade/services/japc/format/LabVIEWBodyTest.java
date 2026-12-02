@@ -45,7 +45,9 @@ class LabVIEWBodyTest {
 
     @Test
     void propertyWithoutEnumNeedsNoDescriptor() throws CodecException {
-        MapParameterValue value = setting().matching("Setting", null).decode(null).castAsMap();
+        MapParameterValue value = setting().matching("Setting", null).decode(() -> {
+            throw new AssertionError("descriptor requested");
+        }).castAsMap();
         assertEquals(7, value.get("limit").getInt());
         assertEquals(42, value.get("count").getInt());
     }

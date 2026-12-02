@@ -104,7 +104,7 @@ public class ParameterEndpoint {
             throws ParameterException, CodecException {
         LabVIEWBody value = body.matching(property, field);
         ParameterAddress address = address(device, property == null ? value.name() : property, field, selector);
-        parameters.set(address, descriptor -> value.decode(descriptor.get()), RbacAuthentication.required());
+        parameters.set(address, value::decode, RbacAuthentication.required());
         return ResponseEntity.ok().build();
     }
 
