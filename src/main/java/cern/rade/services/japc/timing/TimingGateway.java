@@ -3,6 +3,7 @@ package cern.rade.services.japc.timing;
 import cern.accsoft.commons.domain.CernTimingDomain;
 import cern.japc.svc.timing.selector.TimingWildcardSelectorResolver;
 import cern.rade.services.japc.rbac.RbacSession;
+import cern.rade.services.japc.subscription.SubscriberLogin;
 import cern.timing.client.DomainService;
 import cern.timing.client.Timing;
 import cern.timing.client.TimingClient;
@@ -33,7 +34,7 @@ public class TimingGateway {
     }
 
     private <T> T call(Supplier<T> action) {
-        return RbacSession.callAs(subscriber, action::get);
+        return SubscriberLogin.callAs(subscriber, action::get);
     }
 
     public Set<FieldDescriptor> fieldDescriptors(CernTimingDomain domain) {

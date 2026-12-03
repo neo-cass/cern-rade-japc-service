@@ -10,6 +10,7 @@ import cern.rade.services.japc.stats.Client;
 import cern.rade.services.japc.subscription.SessionAttributes;
 import cern.rade.services.japc.subscription.SubscriptionConnection;
 import cern.rade.services.japc.subscription.SubscriptionInfo;
+import cern.rade.services.japc.subscription.UserAccess;
 import cern.timing.client.TimingValue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,10 +51,12 @@ public class TimingConnection implements SubscriptionConnection {
     private TimingEncoder encoder;
     private CernTimingDomain domain;
     private TimingEvent event;
-    private RbacSession user;
+    private final String requiredRole;
+    private UserAccess access;
 
-    public TimingConnection(TimingListeners listeners, int queueSize) {
+    public TimingConnection(TimingListeners listeners, int queueSize, String requiredRole) {
         this.listeners = listeners;
+        this.requiredRole = requiredRole;
         this.queue = new LinkedBlockingQueue<>(queueSize);
     }
 
@@ -65,7 +68,7 @@ public class TimingConnection implements SubscriptionConnection {
         this.encoder = (TimingEncoder) session.getAttributes().get(ENCODER);
         this.domain = (CernTimingDomain) session.getAttributes().get(DOMAIN);
         this.event = (TimingEvent) session.getAttributes().get(EVENT);
-        this.user = (RbacSession) session.getAttributes().get(USER);
+        this.access = new UserAccess((RbacSession) session.getAttributes().get(USER), requiredRole);
         try {
             leave = listeners.join(domain, event, this::enqueue);
         } catch (Exception e) {
@@ -158,12 +161,13 @@ public class TimingConnection implements SubscriptionConnection {
     }
 
     /**
-     * Closes the connection once the user's session was revoked or ended, or its {@code Token} expired.
+     * Closes the connection once the user's session was revoked or ended, its {@code Token} expired, or its renewed token
+     * lost the required role.
      */
     @Override
     public void checkAccess() {
         try {
-            user.applicationToken();
+            access.renew();
         } catch (Exception e) {
             close(ErrorCode.of(e).closeStatus(logError(e)));
         }
