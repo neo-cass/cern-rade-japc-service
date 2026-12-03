@@ -34,9 +34,19 @@ class SubscriberLoginTest {
     }
 
     @Test
-    void aUsersOwnAuthenticationErrorStaysAnAuthenticationError() {
-        TestSession user = TestSessions.of("alice", "USER");
-        user.end();
-        assertThrows(AuthenticationException.class, () -> SubscriberLogin.callAs(subscriber, user::applicationToken));
+    void authenticationErrorDuringTheCallIsTheSubscribers() {
+        AuthenticationException failure = new AuthenticationException("token rejected");
+        RefusedException refused = assertThrows(RefusedException.class, () -> SubscriberLogin.callAs(subscriber, () -> {
+            throw failure;
+        }));
+        assertEquals(ErrorCode.INTERNAL_ERROR, ErrorCode.of(refused));
+        assertEquals(failure, refused.getCause());
+    }
+
+    @Test
+    void withoutSubscriberAnAuthenticationErrorIsUnchanged() {
+        assertThrows(AuthenticationException.class, () -> SubscriberLogin.callAs(null, () -> {
+            throw new AuthenticationException("token rejected");
+        }));
     }
 }

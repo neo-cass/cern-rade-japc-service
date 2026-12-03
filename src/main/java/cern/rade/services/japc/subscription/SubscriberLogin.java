@@ -20,14 +20,15 @@ public final class SubscriberLogin {
      * @throws RefusedException if the subscriber session cannot get a token
      */
     public static <T, E extends Exception> T callAs(RbacSession subscriber, RbacSession.Action<T, E> action) throws E {
-        if (subscriber != null) {
-            try {
-                subscriber.applicationToken();
-            } catch (AuthenticationException e) {
-                throw new RefusedException(ErrorCode.INTERNAL_ERROR, HttpStatus.INTERNAL_SERVER_ERROR,
-                        "The subscriber account could not get an RBAC token", e);
+        try {
+            return RbacSession.callAs(subscriber, action);
+        } catch (AuthenticationException e) {
+            // Only the subscriber's token is in play here, so this is its own login failing.
+            if (subscriber == null) {
+                throw e;
             }
+            throw new RefusedException(ErrorCode.INTERNAL_ERROR, HttpStatus.INTERNAL_SERVER_ERROR,
+                    "The subscriber account could not get an RBAC token", e);
         }
-        return RbacSession.callAs(subscriber, action);
     }
 }
