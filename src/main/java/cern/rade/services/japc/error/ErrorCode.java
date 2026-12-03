@@ -133,7 +133,7 @@ public enum ErrorCode {
             return HttpStatus.GATEWAY_TIMEOUT;
         }
         if (e instanceof ParameterException || e instanceof TimingException) {
-            return HttpStatus.BAD_GATEWAY;
+            return DeviceErrorStatus.of(e).orElse(HttpStatus.BAD_GATEWAY);
         }
         if (e instanceof CodecException) {
             return HttpStatus.BAD_REQUEST;

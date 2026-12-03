@@ -959,13 +959,13 @@ components:
 
         | HTTP status | `code` | Cause |
         |---|---|---|
-        | 400 | 5000 | Value or selector rejected by the device (invalid argument, invalid request, bad setting value) |
+        | 400 | 5000 | Value or selector rejected by the device (invalid argument, invalid request, bad setting value, or a selector the device refuses: invalid, missing, or `ALL` on a GET) |
         | 400 | 5001 | Body or `Lv-Type-Descriptor` cannot be decoded. For example: data not matching the descriptor, a marked descriptor with the wrong layout (discrete function that is not a 2D Array of DBL, enum set that is not a Cluster of uniquely labelled Boolean), an enum item name the JAPC enum does not have, an unsigned value out of range, or an enum or enum set sent when the service cannot obtain the JAPC enum type of the parameter (the message names the field, e.g. `JAPC descriptor with enum type required for field mode`) |
         | 400 | 5003 | Malformed request, unknown timing BCD `variant`, `Lv-Type-Descriptor` does not match the path, unknown field in `fields`, device, property or field name that is empty or contains `/`, `#` or a control character, or a wildcard selector (`*` or `|`) on a GET or PUT |
         | 401 | 5002 | No `Rbac` header, invalid `Rbac` header, failed login, expired or invalid token, unknown, revoked or expired cached id (cached RBAC session), or a login scheme (`Explicit`, `Kerberos`, `Oauth`) on any call but `PUT /rbac/session` |
         | 403 | 5006 | RBAC refuses the user the operation on the device and property: the device's access rules give none of the user's roles the operation |
         | 403 | 5008 | Token lacks the service's required RBAC role (or, for the admin API, the admin role as well) |
-        | 404 | 5000 | Device or property not found |
+        | 404 | 5000 | Device or property not found, or no data for the selector |
         | 404 | 5003 | Unknown route, unknown timing domain or field, or unknown session handle, user or subscription id in the admin API |
         | 405 | 5003 | Method not supported by the route |
         | 406 | 5003 | `Accept` allows no format the route offers, e.g. LabVIEW on a `/timing` route |

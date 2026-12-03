@@ -131,6 +131,9 @@ class ApiContractTest {
                 if (name.startsWith("MISSING/")) {
                     throw new ParameterException(name, "no such device");
                 }
+                if (name.startsWith("NOPROP/")) {
+                    throw new ParameterException(name, "UNKNOWN_PROPERTY: Device 'NOPROP' has no property named 'Prop'");
+                }
                 if (name.startsWith("BOOM/")) {
                     throw new IllegalStateException("secret internals");
                 }
@@ -758,6 +761,11 @@ class ApiContractTest {
     @Test
     void invalidNamesAreABadRequest() throws Exception {
         assertError(400, 5003, get("/api/v1/devices/DEV/Prop%23x").rbac(user("names1")));
+    }
+
+    @Test
+    void aDeviceErrorNamingAMissingPropertyIsNotFound() throws Exception {
+        assertError(404, 5000, get("/api/v1/devices/NOPROP/Prop").rbac(user("errors2")));
     }
 
     @Test

@@ -101,4 +101,17 @@ class ErrorCodeTest {
         assertEquals("RBAC server cannot be reached", ErrorCode.message(refused));
         assertEquals(4009, ErrorCode.RBAC_UNAVAILABLE.closeStatus("x").getCode());
     }
+
+    @Test
+    void deviceErrorsThatBlameTheClientGetAPreciseStatusAndStayDeviceErrors() {
+        ParameterException missing = new ParameterException("X/P", "UNKNOWN_PROPERTY: Device 'X' has no property named 'P'");
+        ParameterException selector = new ParameterException("X/P", "INVALID_SELECTOR: bad");
+        ParameterException other = new ParameterException("X/P", "SOMETHING_ELSE: boom");
+
+        assertEquals(HttpStatus.NOT_FOUND, ErrorCode.httpStatus(missing));
+        assertEquals(HttpStatus.BAD_REQUEST, ErrorCode.httpStatus(selector));
+        assertEquals(ErrorCode.DEVICE_ERROR, ErrorCode.of(missing));
+        assertEquals(HttpStatus.BAD_GATEWAY, ErrorCode.httpStatus(other));
+        assertEquals(HttpStatus.BAD_GATEWAY, ErrorCode.httpStatus(new ParameterException("X/P", "no prefix")));
+    }
 }
