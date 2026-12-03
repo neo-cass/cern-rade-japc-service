@@ -1,7 +1,7 @@
 # Graph Report - japc-new  (2026-12-03)
 
 ## Corpus Check
-- 183 files · ~70,738 words
+- 183 files · ~70,880 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 15 file(s) not represented in the graph (top: (none) 5, .properties 2, .css 2)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `2476cfad`
+- Built from commit: `4b3e2649`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -649,7 +649,7 @@ Cohesion: 0.50
 Nodes (4): operations, sendField, action, summary
 
 ## Knowledge Gaps
-- **38 isolated node(s):** `DEVICE_ERROR`, `CODEC_ERROR`, `UNAUTHENTICATED`, `BAD_REQUEST`, `INTERNAL_ERROR` (+33 more)
+- **38 isolated node(s):** `ACCESS_DENIED`, `BAD_REQUEST`, `CODEC_ERROR`, `DEVICE_ERROR`, `INTERNAL_ERROR` (+33 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 664 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **54 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -657,15 +657,15 @@ Nodes (4): operations, sendField, action, summary
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `RbacSession` connect `RbacSession` to `ErrorCode.java`, `RbacHeaderFilterTest.java`, `RbacHeaderFilterTest`, `SecurityConfiguration.java`, `RbacAuthentication`, `SubscriptionHandshakeInterceptor.java`, `map`, `list`, `org.junit.jupiter.api.Test`, `RbacProperties`, `cern.rbac.common.MasterToken`, `ParameterAddress`, `LoginType`, `AdminService.java`, `RbacSessionRegistry`, `.callAs`, `.stripWebSocketBase`, `Override`, `.set`, `ParameterEndpoint.java`, `RbacOidcUserService.java`, `RbacLoginService`, `cern.accsoft.commons.domain.CernTimingDomain`, `RbacAuthentication.java`, `RbacSession`, `CapturingChain`?**
-  _High betweenness centrality (0.063) - this node is a cross-community bridge._
+  _High betweenness centrality (0.066) - this node is a cross-community bridge._
 - **Are the 3 inferred relationships involving `ApiContractTest` (e.g. with `5. Tests` and `API paths`) actually correct?**
   _`ApiContractTest` has 3 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `DEVICE_ERROR`, `CODEC_ERROR`, `UNAUTHENTICATED` to the rest of the system?**
+- **What connects `ACCESS_DENIED`, `BAD_REQUEST`, `CODEC_ERROR` to the rest of the system?**
   _38 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `SubscriptionManager` be split into smaller, more focused modules?**
   _Cohesion score 0.1476923076923077 - nodes in this community are weakly interconnected._
-- **Why does `MONIT setup checklist` connect `operations.md` to `Remote probe (down alert)`?**
-  _High betweenness centrality (0.036) - this node is a cross-community bridge._
+- **Why does `ApiContractTest` connect `org.junit.jupiter.api.Test` to `.stripWebSocketBase`, `.get`, `ApiContractTest.java`, `Stubs`, `RADE JAPC service`?**
+  _High betweenness centrality (0.037) - this node is a cross-community bridge._
 - **Are the 6 inferred relationships involving `RbacProperties` (e.g. with `Decision` and `RBAC: `service-properties.rbac` (`RbacProperties`)`) actually correct?**
   _`RbacProperties` has 6 INFERRED edges - model-reasoned connections that need verification._
 - **Should `ErrorCode.java` be split into smaller, more focused modules?**

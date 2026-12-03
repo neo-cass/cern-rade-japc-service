@@ -57,7 +57,7 @@ tags:
   - name: Admin
     description: |
       Admin API at `/admin/api`, used by the [admin panel](/admin). Needs the admin RBAC role, from the `Rbac` header
-      or from the panel's CERN SSO login. JSON only.
+      (`Cached` or `Token`: no login with credentials here) or from the panel's CERN SSO login. JSON only.
 paths:
   /devices/{device}/{property}:
     parameters:
@@ -294,7 +294,7 @@ paths:
       summary: Active users of a domain
       responses:
         '200':
-          description: The users that are in the supercycle.
+          description: The users that are in the supercycle, sorted.
           headers:
             Acq-Stamp:
               $ref: '#/components/headers/Acq-Stamp'
@@ -304,7 +304,11 @@ paths:
               $ref: '#/components/headers/TimingSelector'
           content:
             application/json:
-              schema: {}
+              schema:
+                type: array
+                items:
+                  type: string
+              example: [LHC1, SFTPRO1]
         4XX:
           $ref: '#/components/responses/Error'
         5XX:
@@ -318,7 +322,7 @@ paths:
       summary: Supercycle of a domain
       responses:
         '200':
-          description: 'The supercycle (`TimingSuperCycle`).'
+          description: The supercycle.
           headers:
             Acq-Stamp:
               $ref: '#/components/headers/Acq-Stamp'
@@ -328,7 +332,8 @@ paths:
               $ref: '#/components/headers/TimingSelector'
           content:
             application/json:
-              schema: {}
+              schema:
+                $ref: '#/components/schemas/TimingSuperCycle'
         4XX:
           $ref: '#/components/responses/Error'
         5XX:
@@ -352,7 +357,11 @@ paths:
               $ref: '#/components/headers/TimingSelector'
           content:
             application/json:
-              schema: {}
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+              example: {SFTPRO1: CPS_SFTPRO}
         4XX:
           $ref: '#/components/responses/Error'
         5XX:
@@ -861,7 +870,7 @@ components:
       schema:
         type: string
     TimingSelector:
-      description: The cycle the timing value was attached to, e.g. `CPS.USER.SFTPRO1`.
+      description: The cycle the timing value was attached to, e.g. `CPS.USER.SFTPRO1`. Empty when timing-client attached none.
       schema:
         type: string
     Rbac:
@@ -937,7 +946,7 @@ components:
     Set:
       description: Value set. No body.
     AdminError:
-      description: '401 without an RBAC login, 403 without the admin role, 404 for an unknown cached RBAC session (handle), a user without cached sessions, or an unknown subscription.'
+      description: '401 without an RBAC login, 403 without the admin role, 404 for an unknown cached RBAC session (handle), a user without cached sessions, or an unknown subscription, 429 after too many failed `Token` requests from the client address.'
       content:
         application/json:
           schema:
@@ -958,6 +967,7 @@ components:
         | 403 | 5008 | Token lacks the service's required RBAC role (or, for the admin API, the admin role as well) |
         | 404 | 5000 | Device or property not found |
         | 404 | 5003 | Unknown route, unknown timing domain or field, or unknown session handle, user or subscription id in the admin API |
+        | 405 | 5003 | Method not supported by the route |
         | 406 | 5003 | `Accept` allows no format the route offers, e.g. LabVIEW on a `/timing` route |
         | 413 | 5003 | Request body larger than the service accepts (64 MiB unless configured otherwise) |
         | 415 | 5003 | `Content-Type` not supported by the route |
@@ -988,6 +998,7 @@ components:
         '401': [5002]
         '403': [5006, 5008]
         '404': [5000, 5003]
+        '405': [5003]
         '406': [5003]
         '413': [5003]
         '415': [5003]
@@ -1099,7 +1110,7 @@ components:
         | 5000 | DEVICE_ERROR | 400, 404, 502, 504 | The device side (JAPC or timing) failed |
         | 5001 | CODEC_ERROR | 400, 500 | The data cannot be encoded or decoded |
         | 5002 | UNAUTHENTICATED | 401 | The login fails, or the token is invalid or expired, or the session was revoked or has ended |
-        | 5003 | BAD_REQUEST | 400, 404, 406, 413, 415 | Bad request |
+        | 5003 | BAD_REQUEST | 400, 404, 405, 406, 413, 415 | Bad request |
         | 5004 | INTERNAL_ERROR | 500 | Service fault, including the service account failing to log in |
         | 5005 | RATE_LIMITED | 429 | Rate limit exceeded |
         | 5006 | ACCESS_DENIED | 403 | RBAC refuses the user the operation on the device and property |
@@ -1300,6 +1311,23 @@ components:
       properties:
         device: {type: string, example: XTIM.PX.SCY-CT}
         property: {type: string, example: Acquisition}
+    TimingBeam:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        offset: {type: integer}
+        cycles:
+          type: array
+          items:
+            type: object
+            properties:
+              cycle: {$ref: '#/components/schemas/TimingCycle'}
+              offset: {type: integer}
+        spareBeams:
+          type: array
+          description: Spare beams have the same members, and no spare beams of their own.
+          items: {$ref: '#/components/schemas/TimingBeam'}
     TimingBcd:
       type: object
       properties:
@@ -1311,34 +1339,18 @@ components:
           additionalProperties: {type: integer}
         beams:
           type: array
-          items:
-            type: object
-            properties:
-              id: {type: integer, format: int64}
-              name: {type: string}
-              offset: {type: integer}
-              cycles:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    cycle: {$ref: '#/components/schemas/TimingCycle'}
-                    offset: {type: integer}
-              spareBeams:
-                type: array
-                items:
-                  type: object
+          items: {$ref: '#/components/schemas/TimingBeam'}
         superCycles:
           type: object
           description: The supercycle of each domain, by domain name.
           additionalProperties: {$ref: '#/components/schemas/TimingSuperCycle'}
     AdminSubscription:
       type: object
-      description: An open WebSocket subscription, opened by the RBAC `user`. It closes when the user's RBAC session is revoked or ends, a `Token` expires, or RBAC refuses the user when the token is renewed.
+      description: An open WebSocket subscription, to a device parameter or to a timing event, opened by the RBAC `user`. It closes when the user's RBAC session is revoked or ends, a `Token` expires, or RBAC refuses the user when the token is renewed.
       properties:
         id: {type: string}
-        parameter: {type: string}
-        selector: {type: string}
+        parameter: {type: string, description: '`DEVICE/Property#field`, or `timing/<domain>/<event>` for a timing event'}
+        selector: {type: string, description: Empty for a timing event}
         format: {type: string, enum: [json, labview-variant]}
         user: {type: string}
         address: {type: string}
@@ -1346,7 +1358,7 @@ components:
     AdminSubscriptionGroup:
       type: object
       properties:
-        parameter: {type: string, description: 'Device, property and field, e.g. `DEVICE/Property#field`'}
+        parameter: {type: string, description: 'Device, property and field, e.g. `DEVICE/Property#field`, or `timing/<domain>/<event>`'}
         selector: {type: string}
         clients: {type: integer, description: Clients that have this parameter and selector open}
     AdminClientRequests:
