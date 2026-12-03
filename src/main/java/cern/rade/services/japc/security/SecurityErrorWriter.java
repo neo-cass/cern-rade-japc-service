@@ -28,11 +28,11 @@ public final class SecurityErrorWriter {
     }
 
     public static AuthenticationEntryPoint unauthorized(String message) {
-        return (request, response, exception) -> write(request, response, HttpStatus.UNAUTHORIZED, ErrorCode.RBAC_ERROR, message);
+        return (request, response, exception) -> write(request, response, HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, message);
     }
 
     public static AccessDeniedHandler forbidden(String message) {
-        return (request, response, exception) -> write(request, response, HttpStatus.FORBIDDEN, ErrorCode.RBAC_ERROR, message);
+        return (request, response, exception) -> write(request, response, HttpStatus.FORBIDDEN, ErrorCode.ROLE_MISSING, message);
     }
 
     public static void write(HttpServletRequest request, HttpServletResponse response, HttpStatus status, ErrorCode code,

@@ -16,6 +16,7 @@ import cern.rade.services.codec.labview.LVTypeEncoder;
 import cern.rade.services.common.containers.labview.LVClusterDescriptor;
 import cern.rade.services.common.containers.labview.LVType;
 import cern.rade.services.common.containers.labview.LVTypeDescriptor;
+import cern.rade.services.japc.error.ErrorCode;
 import cern.rade.services.japc.format.LabVIEWFormat;
 import cern.rade.services.japc.parameter.ParameterProvider;
 import cern.rade.services.japc.rbac.RbacSession;
@@ -235,11 +236,21 @@ class ApiContractTest {
             });
         }
 
+        private static void denyIfRefused(String name) throws ParameterException {
+            if (name.startsWith("REFUSED/")) {
+                throw new ParameterException(name, "access denied", new SecurityException("access denied"));
+            }
+        }
+
         private static Parameter parameter(String name) {
             return (Parameter) stub(Parameter.class, (method, args) -> switch (method) {
                 case "getName" -> name;
-                case "getValue" -> acquired(name, (Selector) args[0]);
+                case "getValue" -> {
+                    denyIfRefused(name);
+                    yield acquired(name, (Selector) args[0]);
+                }
                 case "setValue" -> {
+                    denyIfRefused(name);
                     SETS.add(new Set(name, (ParameterValue) args[1]));
                     yield null;
                 }
@@ -442,9 +453,14 @@ class ApiContractTest {
         JsonObject error = json(response);
         assertTrue(error.get("status").getAsBoolean(), error.toString());
         assertEquals(code, error.get("code").getAsInt(), error.toString());
+        assertEquals(nameOf(code), error.get("name").getAsString(), error.toString());
         assertEquals(call.origin(), error.get("source").getAsString());
         assertNotNull(error.get("message"), error.toString());
         return error;
+    }
+
+    private static String nameOf(int code) {
+        return Arrays.stream(ErrorCode.values()).filter(c -> c.value() == code).findFirst().orElseThrow().name();
     }
 
     private static JsonObject assertError(int status, int code, Call call) throws Exception {
@@ -528,6 +544,7 @@ class ApiContractTest {
         assertEquals(status, response.statusCode(), body);
         JsonObject error = JsonParser.parseString(body).getAsJsonObject();
         assertEquals(code, error.get("code").getAsInt(), body);
+        assertEquals(nameOf(code), error.get("name").getAsString(), body);
         assertEquals("rade-japc GET " + path.replaceFirst("\\?.*", ""), error.get("source").getAsString());
         return error;
     }
@@ -575,7 +592,7 @@ class ApiContractTest {
     @Test
     void usersWithoutTheRequiredRoleAreForbidden() throws Exception {
         Call call = get(DATA).rbac(cached("other1", "OTHER"));
-        JsonObject error = assertError(403, 5002, call);
+        JsonObject error = assertError(403, 5008, call);
         assertEquals("RBAC role USER required", error.get("message").getAsString());
         assertEquals(403, handshakeStatus("/ws/v1/devices/DEV/Prop", cached("other2", "OTHER"), "json"));
     }
@@ -757,6 +774,13 @@ class ApiContractTest {
     }
 
     @Test
+    void aDeviceRbacRefusalOfGetAndSetIsAccessDenied() throws Exception {
+        String rbac = user("refused2");
+        assertError(403, 5006, get("/api/v1/devices/REFUSED/Prop").rbac(rbac));
+        assertError(403, 5006, put("/api/v1/devices/REFUSED/Prop").rbac(rbac).json(SET_JSON));
+    }
+
+    @Test
     void requestHeadersUpTo32KbReachTheService() throws Exception {
         String rbac = user("headers1");
         assertStatus(200, get(DATA).rbac(rbac).header("X-Padding", "a".repeat(20_000)).send());
@@ -866,7 +890,7 @@ class ApiContractTest {
 
     @Test
     void subscriptionIsRefusedWhenTheUserLacksTheRequiredRole() throws Exception {
-        JsonObject error = handshakeError(403, 5002, "/ws/v1/devices/DEV/Prop", cached("norole1", "OTHER"));
+        JsonObject error = handshakeError(403, 5008, "/ws/v1/devices/DEV/Prop", cached("norole1", "OTHER"));
         assertEquals("RBAC role USER required", error.get("message").getAsString());
     }
 
@@ -969,7 +993,7 @@ class ApiContractTest {
         OpenSubscription subscription = subscribe("/ws/v1/timing/domains/CPS/active-users", login(user));
         user.roles("OTHER");
         user.renewToken();
-        assertEquals(4002, subscription.closed().get(10, TimeUnit.SECONDS));
+        assertEquals(4008, subscription.closed().get(10, TimeUnit.SECONDS));
     }
 
     @Test
@@ -978,7 +1002,7 @@ class ApiContractTest {
         OpenSubscription subscription = subscribe("/ws/v1/devices/DEV/Prop", login(user));
         user.roles("OTHER");
         user.renewToken();
-        assertEquals(4002, subscription.closed().get(10, TimeUnit.SECONDS));
+        assertEquals(4008, subscription.closed().get(10, TimeUnit.SECONDS));
     }
 
     @Test
@@ -1110,6 +1134,7 @@ class ApiContractTest {
         JsonObject error = JsonParser.parseString(subscription.frames().get(1)).getAsJsonObject();
         assertEquals("error", error.get("type").getAsString());
         assertEquals(5000, error.get("code").getAsInt());
+        assertEquals("DEVICE_ERROR", error.get("name").getAsString());
         assertFalse(subscription.closed().isDone());
         subscription.socket().abort();
     }

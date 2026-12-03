@@ -9,7 +9,7 @@ import java.util.UUID;
 /**
  * Logs an error that is answered to a client, once, where it is answered.
  * <ul>
- * <li>Internal errors (500 or {@link ErrorCode#INTERNAL_ERROR}): error level with the stack trace and an error id; a
+ * <li>Internal errors (500 or {@link ErrorCode#INTERNAL_ERROR}) and 503 (RBAC unreachable): error level with the stack trace and an error id; a
  * failure that repeats is logged with its trace once per 10 minutes, and as one line otherwise.</li>
  * <li>429 (they come in bursts by design): debug.</li>
  * <li>Other client errors (4xx), including 401 and 403: info.</li>
@@ -28,7 +28,7 @@ public final class ErrorLog {
      */
     public static String log(Logger logger, String context, HttpStatusCode status, String message, Throwable cause) {
         boolean internal = cause != null && ErrorCode.of(cause) == ErrorCode.INTERNAL_ERROR;
-        if (internal || status.isSameCodeAs(HttpStatus.INTERNAL_SERVER_ERROR)) {
+        if (internal || status.isSameCodeAs(HttpStatus.INTERNAL_SERVER_ERROR) || status.isSameCodeAs(HttpStatus.SERVICE_UNAVAILABLE)) {
             String id = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
             int suppressed = cause == null ? 0 : TRACES.suppressed(cause);
             if (suppressed == 0) {

@@ -4,7 +4,6 @@ import cern.japc.core.ValueHeader;
 import cern.japc.value.ParameterValue;
 import cern.rade.services.codec.CodecException;
 import cern.rade.services.codec.json.JSONCodec;
-import cern.rade.services.codec.json.JSONErrorEncoder;
 import cern.rade.services.japc.error.ErrorCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
@@ -15,6 +14,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -41,7 +41,20 @@ public class JSONFormat extends Format {
 
     @Override
     protected byte[] encodeError(ErrorCode code, String origin, String message) throws CodecException {
-        return JSONErrorEncoder.encode(true, code.value(), "rade-japc " + origin, message).getBytes(StandardCharsets.UTF_8);
+        return error(null, code, origin, message).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String error(String type, ErrorCode code, String origin, String message) {
+        Map<String, Object> error = new LinkedHashMap<>();
+        if (type != null) {
+            error.put("type", type);
+        }
+        error.put("status", true);
+        error.put("code", code.value());
+        error.put("name", code.name());
+        error.put("source", "rade-japc " + origin);
+        error.put("message", message);
+        return JSON.writeValueAsString(error);
     }
 
     @Override
@@ -55,6 +68,6 @@ public class JSONFormat extends Format {
 
     @Override
     public WebSocketMessage<?> errorFrame(ErrorCode code, String origin, String message) throws CodecException {
-        return new TextMessage(JSONErrorEncoder.encode("error", true, code.value(), "rade-japc " + origin, message));
+        return new TextMessage(error("error", code, origin, message));
     }
 }

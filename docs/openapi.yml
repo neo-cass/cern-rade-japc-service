@@ -552,7 +552,7 @@ paths:
         Revokes the cached RBAC session whose cached id was sent, so the id gets 401 from then on. There is no parameter: a client can
         only revoke its own cached RBAC session. A login (`Explicit`, `Kerberos`, `Oauth`) is not accepted here.
         Admins can revoke any cached RBAC session under `/admin/api/sessions`, with the same effect.
-        WebSocket subscriptions of that session are closed with 4002 within one ping interval.
+        WebSocket subscriptions of that session are closed within one ping interval.
         ```
         curl -X DELETE -H 'Rbac: Cached <id>' 'https://<host>/rbac/session'
         ```
@@ -619,7 +619,7 @@ paths:
       tags: [Admin]
       operationId: adminRevokeAllSessions
       summary: Revoke all cached RBAC sessions
-      description: Like `DELETE /rbac/session` for every cached RBAC session. Open WebSocket subscriptions of those sessions are closed with 4002 within one ping interval. Includes the panel's own login.
+      description: Like `DELETE /rbac/session` for every cached RBAC session. Open WebSocket subscriptions of those sessions are closed within one ping interval. Includes the panel's own login.
       responses:
         '204':
           description: Revoked. Their cached ids now get 401, so clients must log in again.
@@ -631,7 +631,7 @@ paths:
       tags: [Admin]
       operationId: adminRevokeUserSessions
       summary: Revoke all cached RBAC sessions of one user
-      description: Like `DELETE /rbac/session` for each of the user's cached RBAC sessions. Their open WebSocket subscriptions are closed with 4002 within one ping interval.
+      description: Like `DELETE /rbac/session` for each of the user's cached RBAC sessions. Their open WebSocket subscriptions are closed within one ping interval.
       parameters:
         - name: user
           in: path
@@ -651,7 +651,7 @@ paths:
       summary: Revoke one cached RBAC session
       description: |
         Revokes a cached RBAC session created by `PUT /rbac/session` or by an admin panel SSO login. Its cached id then gets 401,
-        just like after the client's own `DELETE /rbac/session`. Its open WebSocket subscriptions are closed with 4002 within one ping interval.
+        just like after the client's own `DELETE /rbac/session`. Its open WebSocket subscriptions are closed within one ping interval.
         `handle` is from `GET /admin/api/sessions`.
       parameters:
         - name: handle
@@ -713,7 +713,7 @@ paths:
             type: string
       responses:
         '204':
-          description: Closed with WebSocket status 1000 "Closed by admin".
+          description: The subscription is closed, with the reason "Closed by admin".
         4XX:
           $ref: '#/components/responses/AdminError'
   /clients:
@@ -954,9 +954,8 @@ components:
         | 400 | 5001 | Body or `Lv-Type-Descriptor` cannot be decoded. For example: data not matching the descriptor, a marked descriptor with the wrong layout (discrete function that is not a 2D Array of DBL, enum set that is not a Cluster of uniquely labelled Boolean), an enum item name the JAPC enum does not have, an unsigned value out of range, or an enum or enum set sent when the service cannot obtain the JAPC enum type of the parameter (the message names the field, e.g. `JAPC descriptor with enum type required for field mode`) |
         | 400 | 5003 | Malformed request, unknown timing BCD `variant`, `Lv-Type-Descriptor` does not match the path, unknown field in `fields`, device, property or field name that is empty or contains `/`, `#` or a control character, or a wildcard selector (`*` or `|`) on a GET or PUT |
         | 401 | 5002 | No `Rbac` header, invalid `Rbac` header, failed login, expired or invalid token, unknown, revoked or expired cached id (cached RBAC session), or a login scheme (`Explicit`, `Kerberos`, `Oauth`) on any call but `PUT /rbac/session` |
-        | 403 | 5002 | Token lacks the service's required RBAC role (or, for `/rbac/session`, the admin role as well), or RBAC access to the device denied |
-        | 403 | 5006 | Subscription: RBAC does not allow the user to subscribe to the device and property, because the device's access rules give none of the user's roles the Monitor operation |
-        | 403 | 5007 | Subscription: the device refuses the service account the subscription runs under (the device owner must add an access rule giving its role the Monitor operation) |
+        | 403 | 5006 | RBAC refuses the user the operation on the device and property: the device's access rules give none of the user's roles the operation |
+        | 403 | 5008 | Token lacks the service's required RBAC role (or, for the admin API, the admin role as well) |
         | 404 | 5000 | Device or property not found |
         | 404 | 5003 | Unknown route, unknown timing domain or field, or unknown session handle, user or subscription id in the admin API |
         | 406 | 5003 | `Accept` allows no format the route offers, e.g. LabVIEW on a `/timing` route |
@@ -966,6 +965,7 @@ components:
         | 500 | 5001 | Value cannot be encoded in the requested format, e.g. a JAPC type LabVIEW cannot represent |
         | 500 | 5004 | Internal error, including the service account failing to log in to RBAC (device subscriptions and timing reads). The message is always `Internal error, id <id>`, where `<id>` is 12 hexadecimal characters and is different each time; the cause is in the service log next to the same id |
         | 502 | 5000 | Device or middleware error, or a timing value that holds an exception |
+        | 503 | 5009 | The RBAC server cannot be reached, for a login or the renewal of a session's token. Try again later |
         | 504 | 5000 | Device timeout |
       headers:
         Retry-After:
@@ -986,7 +986,7 @@ components:
       x-http-status-codes:
         '400': [5000, 5001, 5003]
         '401': [5002]
-        '403': [5002]
+        '403': [5006, 5008]
         '404': [5000, 5003]
         '406': [5003]
         '413': [5003]
@@ -994,6 +994,7 @@ components:
         '429': [5005]
         '500': [5001, 5004]
         '502': [5000]
+        '503': [5009]
         '504': [5000]
   schemas:
     Value:
@@ -1070,12 +1071,16 @@ components:
         columnCount: 3
     Error:
       type: object
-      required: [status, code, source, message]
+      required: [status, code, name, source, message]
       properties:
         status:
           const: true
         code:
           $ref: '#/components/schemas/ErrorCode'
+        name:
+          description: The name of `code`, see `ErrorCode`.
+          type: string
+          enum: [DEVICE_ERROR, CODEC_ERROR, UNAUTHENTICATED, BAD_REQUEST, INTERNAL_ERROR, RATE_LIMITED, ACCESS_DENIED, ROLE_MISSING, RBAC_UNAVAILABLE]
         source:
           description: '`rade-japc <METHOD> <path>`'
           type: string
@@ -1084,31 +1089,34 @@ components:
       example:
         status: true
         code: 5000
+        name: DEVICE_ERROR
         source: rade-japc GET /api/v1/devices/EXAMPLE.DEVICE/Acquisition
         message: Device not responding
     ErrorCode:
       description: |
-        | Code | Meaning | HTTP status | WebSocket close code |
+        | Code | Name | HTTP status | Meaning |
         |---|---|---|---|
-        | 5000 | JAPC error | 400, 404, 502, 504 | 4000 |
-        | 5001 | Codec error | 400, 500 | 4001 |
-        | 5002 | RBAC error | 401, 403 | 4002 |
-        | 5003 | Bad request | 400, 404, 406, 413, 415 | 4003 |
-        | 5004 | Internal error | 500 | 4004 |
-        | 5005 | Rate limited | 429 | none: only answered to requests and handshakes |
-        | 5006 | RBAC does not allow the user to subscribe | 403 | 4006 |
-        | 5007 | The device refuses the subscriber account | 403 | none: only answered to handshakes |
+        | 5000 | DEVICE_ERROR | 400, 404, 502, 504 | The device side (JAPC or timing) failed |
+        | 5001 | CODEC_ERROR | 400, 500 | The data cannot be encoded or decoded |
+        | 5002 | UNAUTHENTICATED | 401 | The login fails, or the token is invalid or expired, or the session was revoked or has ended |
+        | 5003 | BAD_REQUEST | 400, 404, 406, 413, 415 | Bad request |
+        | 5004 | INTERNAL_ERROR | 500 | Service fault, including the service account failing to log in |
+        | 5005 | RATE_LIMITED | 429 | Rate limit exceeded |
+        | 5006 | ACCESS_DENIED | 403 | RBAC refuses the user the operation on the device and property |
+        | 5008 | ROLE_MISSING | 403 | The user lacks the required RBAC role |
+        | 5009 | RBAC_UNAVAILABLE | 503 | The RBAC server cannot be reached |
       type: integer
-      enum: [5000, 5001, 5002, 5003, 5004, 5005, 5006, 5007]
+      enum: [5000, 5001, 5002, 5003, 5004, 5005, 5006, 5008, 5009]
       x-error-codes:
-        '5000': JAPC error
-        '5001': Codec error
-        '5002': RBAC error
-        '5003': Bad request
-        '5004': Internal error
-        '5005': Rate limited
-        '5006': RBAC does not allow the user to subscribe
-        '5007': Device refuses the subscriber account
+        '5000': DEVICE_ERROR
+        '5001': CODEC_ERROR
+        '5002': UNAUTHENTICATED
+        '5003': BAD_REQUEST
+        '5004': INTERNAL_ERROR
+        '5005': RATE_LIMITED
+        '5006': ACCESS_DENIED
+        '5008': ROLE_MISSING
+        '5009': RBAC_UNAVAILABLE
     LvTypeDescriptor:
       description: |
         base64url, with padding, of the LabVIEW flattened type descriptor (`Flatten To String` type string, big-endian I16 words).

@@ -54,7 +54,7 @@ class SubscriptionAccessTest {
     @Test
     void roleIsCheckedBeforeAskingRbac() {
         user.roles("OTHER");
-        assertEquals(ErrorCode.RBAC_ERROR, assertThrows(RefusedException.class, access::require).code());
+        assertEquals(ErrorCode.ROLE_MISSING, assertThrows(RefusedException.class, access::require).code());
         assertEquals(0, user.authorizationChecks());
     }
 

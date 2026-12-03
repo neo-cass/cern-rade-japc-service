@@ -41,7 +41,7 @@ final class SubscriptionAccess {
                 joined ? "recheck" : "join", user.user(), address.parameterName(), address.selector(), authorized);
         if (!authorized) {
             userAccess.forgetRenewal();
-            throw new RefusedException(ErrorCode.SUBSCRIBE_DENIED, HttpStatus.FORBIDDEN, "RBAC does not allow " + user.user()
+            throw new RefusedException(ErrorCode.ACCESS_DENIED, HttpStatus.FORBIDDEN, "RBAC does not allow " + user.user()
                     + " to subscribe to " + address.parameterName() + ": the device's access rules give none of the user's roles the Monitor operation");
         }
         joined = true;

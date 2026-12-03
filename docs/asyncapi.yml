@@ -8,29 +8,33 @@ info:
 
     Connection:
     1. Open a WebSocket to a channel address. Select the format with `Sec-WebSocket-Protocol`: `json` (default when absent) or `labview-variant`. Timing channels are `json` only: `labview-variant` is refused with 406. The first offered subprotocol that the service knows is the one used, so an offer of `labview-variant, json` is refused with 406 too.
-    2. The handshake fails with an HTTP error response, encoded as in the [REST API](/docs/rest), if there is no valid RBAC login with the required role (401/403), the path is not recognized, or names an unknown timing domain or event (404), RBAC does not allow the user to subscribe to the device and property (403, error `5006`), the device refuses the service account the subscription runs under (403, error `5007`), the service account cannot log in to RBAC (500, error `5004`), the RBAC user exceeds its rate limit (429 with `Retry-After`, the seconds to wait) or its open subscription limit (429), the parameter cannot be subscribed or no first value arrives within 5 s.
+    2. The handshake fails with an HTTP error response, encoded as in the [REST API](/docs/rest), if there is no valid RBAC login (401, error `5002`), the user lacks the required role (403, error `5008`), the path is not recognized, or names an unknown timing domain or event (404), RBAC does not allow the user to subscribe to the device and property (403, error `5006`), the device refuses the service account the subscription runs under (403, error `5007`), the RBAC server cannot be reached (503, error `5009`), the service account cannot log in to RBAC (500, error `5004`), the RBAC user exceeds its rate limit (429 with `Retry-After`, the seconds to wait) or its open subscription limit (429), the parameter cannot be subscribed or no first value arrives within 5 s.
     3. The first message is the current value. Each further update is one message. Every data message names the cycle `selector` it was acquired for, so one connection can carry the updates of several users (wildcard selector).
     4. Device errors are sent as error messages and the subscription continues. Fatal errors close the connection with a close code and the error message as reason (at most 123 bytes).
 
-    | Close code | Error `code` | Meaning |
-    |---|---|---|
-    | 1000 | | Closed by an admin (reason `Closed by admin`) |
-    | 1011 | | Server error while sending |
-    | 1009 | | Client message above 8 KiB (Message Too Big, sent by Tomcat) |
-    | 1001 | | Client sent nothing, not even a pong, for 10 s (sent by Tomcat, with its own reason text; a dead client never sees it); or the service is shutting down (reason `Cleanup from subscription manager`) |
-    | 4500 | | Client could not be pinged (reason `Could not ping client`) |
-    | 4000 | 5000 | Fatal JAPC error: a timing subscription could not join its listener, or a JAPC error could not be sent to the client as an error message. Other JAPC errors are sent as error messages and the subscription stays open |
-    | 4001 | 5001 | Fatal codec error |
-    | 4002 | 5002 | Fatal RBAC error: the renewed token no longer carries the service's required role, the RBAC session was revoked or has ended, or a `Token` expired |
-    | 4003 | 5003 | Fatal bad request: a value no longer has a field the client selected with `fields` |
-    | 4004 | 5004 | Fatal internal error. The reason is `Internal error, id <id>`; the cause is in the service log next to the same id |
-    | 4006 | 5006 | Fatal RBAC error: RBAC no longer allows the user to subscribe to the device and property after the token was renewed |
+    | Code | Name | Handshake HTTP status | Close code | Meaning |
+    |---|---|---|---|---|
+    | | | | 1000 | Closed by an admin (reason `Closed by admin`) |
+    | | | | 1001 | Client sent nothing, not even a pong, for 10 s (sent by Tomcat, with its own reason text; a dead client never sees it); or the service is shutting down (reason `Cleanup from subscription manager`) |
+    | | | | 1009 | Client message above 8 KiB (Message Too Big, sent by Tomcat) |
+    | | | | 1011 | Server error while sending |
+    | | | | 4500 | Client could not be pinged (reason `Could not ping client`) |
+    | 5000 | DEVICE_ERROR | 400, 404, 502, 504 | 4000 | The device side (JAPC or timing) failed: the parameter cannot be subscribed or no first value arrives within 5 s (handshake); a timing subscription could not join its listener, or a JAPC error could not be sent to the client as an error message (close). Other device errors are sent as error messages and the subscription stays open |
+    | 5001 | CODEC_ERROR | | 4001 | The data cannot be encoded |
+    | 5002 | UNAUTHENTICATED | 401 | 4002 | No valid RBAC login (handshake); the RBAC session was revoked or has ended, or a `Token` expired (close) |
+    | 5003 | BAD_REQUEST | 400, 404, 406 | 4003 | Path not recognized, unknown timing domain or event, or a format the channel does not offer (handshake); a value no longer has a field the client selected with `fields` (close) |
+    | 5004 | INTERNAL_ERROR | 500 | 4004 | Service fault, including the service account failing to log in to RBAC. The message is `Internal error, id <id>`; the cause is in the service log next to the same id |
+    | 5005 | RATE_LIMITED | 429 | | The RBAC user exceeds its rate limit (with `Retry-After`, the seconds to wait) or its open subscription limit |
+    | 5006 | ACCESS_DENIED | 403 | 4006 | RBAC does not allow the user to subscribe to the device and property, at the handshake or after the token was renewed |
+    | 5007 | SUBSCRIBER_DENIED | 403 | | The device refuses the service account the subscription runs under |
+    | 5008 | ROLE_MISSING | 403 | 4008 | The user lacks the service's required RBAC role, at the handshake or after the token was renewed |
+    | 5009 | RBAC_UNAVAILABLE | 503 | 4009 | The RBAC server cannot be reached, at the handshake or when the token is renewed |
 
-    Handshake failures return the HTTP status and error `code` listed in the [REST API](/docs/rest) `Error` response.
+    Handshake failures return the HTTP status and error body of the [REST API](/docs/rest) `Error` response, with the `code` and `name` of the table.
 
     Authentication: at the handshake only, with `Rbac: Cached <id>` (the cached RBAC session created by `PUT /rbac/session`, see the [REST API](/docs/rest)) or with `Rbac: Token <base64url(token)>` (an RBAC token the client obtained itself, which creates no session).
     Authorization: before the subscription starts the service asks RBAC whether the user's own token may subscribe to the device and property. The subscription itself runs under a service account, so devices only see that account.
-    Afterwards the user's token is checked again each time the service renews it (every 12 h): the connection is closed with 4002 if the new token lacks the required role (timing and device subscriptions), and with 4006 if RBAC now says the user may not subscribe (device subscriptions only). It is also closed with 4002 when the cached RBAC session is revoked or ends (`DELETE /rbac/session`, an admin, 24 h idle) or when a `Token` expires; a restart of the instance closes every subscription.
+    Afterwards the user's token is checked again each time the service renews it (every 12 h): the connection is closed with 4008 if the new token lacks the required role (timing and device subscriptions), with 4006 if RBAC now says the user may not subscribe (device subscriptions only), and with 4009 if the RBAC server cannot be reached. It is also closed with 4002 when the cached RBAC session is revoked or ends (`DELETE /rbac/session`, an admin, 24 h idle) or when a `Token` expires; a restart of the instance closes every subscription.
     Admins can list open subscriptions and close one (close code 1000) under `/admin/api/subscriptions`.
 
     Liveness: the server sends a ping every 5 s. Clients must answer pings: a connection from which nothing, not even a pong, arrives for 10 s is closed (1001) and its subscription stopped.
@@ -58,16 +62,18 @@ info:
     REST: [/docs/rest](/docs/rest). Specifications: [/asyncapi.yaml](/asyncapi.yaml), [/openapi.yaml](/openapi.yaml).
   x-close-codes:
     '1000': Closed by admin
+    '1001': Client sent nothing, not even a pong, for 10 s
     '1009': Client message above 8 KiB
     '1011': Server error while sending
-    '1001': Client sent nothing, not even a pong, for 10 s
+    '4000': DEVICE_ERROR
+    '4001': CODEC_ERROR
+    '4002': UNAUTHENTICATED
+    '4003': BAD_REQUEST
+    '4004': INTERNAL_ERROR
+    '4006': ACCESS_DENIED
+    '4008': ROLE_MISSING
+    '4009': RBAC_UNAVAILABLE
     '4500': Client could not be pinged
-    '4000': Fatal JAPC error
-    '4001': Fatal codec error
-    '4002': Fatal RBAC error
-    '4003': Fatal bad request
-    '4004': Fatal internal error
-    '4006': RBAC does not allow the user to subscribe
   x-ping-interval-ms: 5000
   x-idle-timeout-ms: 10000
   x-first-update-timeout-ms: 5000
@@ -418,7 +424,7 @@ components:
       description: Text frame. Subprotocol `json`. Non-fatal.
       payload:
         type: object
-        required: [type, status, code, source, message]
+        required: [type, status, code, name, source, message]
         properties:
           type:
             type: string
@@ -428,6 +434,10 @@ components:
             const: true
           code:
             $ref: '#/components/schemas/errorCode'
+          name:
+            type: string
+            description: The name of `code`, see the table of the API description.
+            enum: [DEVICE_ERROR, CODEC_ERROR, UNAUTHENTICATED, BAD_REQUEST, INTERNAL_ERROR, RATE_LIMITED, ACCESS_DENIED, SUBSCRIBER_DENIED, ROLE_MISSING, RBAC_UNAVAILABLE]
           source:
             type: string
             description: '`rade-japc GET <path>`'
@@ -438,6 +448,7 @@ components:
             type: error
             status: true
             code: 5000
+            name: DEVICE_ERROR
             source: rade-japc GET /ws/v1/devices/EXAMPLE.DEVICE/Acquisition
             message: Device not responding
     labviewData:
@@ -529,5 +540,5 @@ components:
       description: Cycle stamp in nanoseconds since 1970-01-01T00:00:00Z. `0` when not multiplexed.
     errorCode:
       type: integer
-      enum: [5000, 5001, 5002, 5003, 5004, 5005, 5006, 5007]
-      description: 5000 JAPC, 5001 codec, 5002 RBAC, 5003 bad request, 5004 internal, 5005 rate limited (handshake only), 5006 RBAC does not allow the user to subscribe, 5007 the device refuses the service account (handshake only).
+      enum: [5000, 5001, 5002, 5003, 5004, 5005, 5006, 5007, 5008, 5009]
+      description: See the table of the API description.

@@ -42,9 +42,9 @@ class UserAccessTest {
         assertFalse(access.renew());
         user.renewToken();
         RefusedException refused = assertThrows(RefusedException.class, access::renew);
-        assertEquals(ErrorCode.RBAC_ERROR, refused.code());
+        assertEquals(ErrorCode.ROLE_MISSING, refused.code());
         assertEquals("RBAC role USER required", refused.getMessage());
-        assertEquals(ErrorCode.RBAC_ERROR, assertThrows(RefusedException.class, access::renew).code());
+        assertEquals(ErrorCode.ROLE_MISSING, assertThrows(RefusedException.class, access::renew).code());
     }
 
     @Test
@@ -58,7 +58,7 @@ class UserAccessTest {
     @Test
     void joinWithoutTheRequiredRoleIsRefused() {
         user.roles("OTHER");
-        assertEquals(ErrorCode.RBAC_ERROR, assertThrows(RefusedException.class, access::renew).code());
+        assertEquals(ErrorCode.ROLE_MISSING, assertThrows(RefusedException.class, access::renew).code());
     }
 
     @Test

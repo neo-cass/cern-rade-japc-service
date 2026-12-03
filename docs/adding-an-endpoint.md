@@ -59,7 +59,7 @@ public ResponseEntity<NamedValue> get(@PathVariable("device") String device, ...
 
 ### 4. A new error
 
-If the failure is a new exception type, add it to `ErrorCode.of` and `ErrorCode.httpStatus`. Reuse the existing codes (5000 to 5007).
+If the failure is a new exception type, add it to `ErrorCode.of` and `ErrorCode.httpStatus`. Reuse the existing codes (5000 to 5009).
 The log level follows the HTTP status (see [operations.md](operations.md)): an exception that `ErrorCode` does not know is an
 internal error (500) with an error id, so map only the client's mistakes to a 4xx.
 

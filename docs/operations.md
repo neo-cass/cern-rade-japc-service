@@ -70,6 +70,7 @@ The home page (`/`) shows the readiness state.
   | 429 | DEBUG | One line. They come in bursts by design, so they are not logged unless asked for (see below). |
   | 502, 504: device, front-end or timing error, timeout | WARN | One line naming the cause, no stack trace. |
   | 500 with code 5004: a bug | ERROR | Stack trace with the cause chain, and an error id. |
+  | 503 with code 5009: RBAC unreachable | ERROR | Same as 500, with the cause chain and an error id; the client message has no id. |
 
   A rising rate of 401 or 403 is not a log alert. Count it with the metric `japc.errors` (`status` 401 or 403, `code`,
   `channel`). The metric also counts 429 (`status` 429), whether or not they are logged.
@@ -111,11 +112,14 @@ metrics, logs, probes and alerts: [monitoring_links.md](monitoring_links.md).
 |---|---|---|
 | All clients get 401 with code 5002 | Service restarted; sessions are gone | Nothing: clients log in again. If they do not, the client does not handle 401. |
 | One user gets 401 | Session idle for 24 h, revoked, above the per-user limit, or a `Token` expired (every request with it gets 401) | Client logs in again, or obtains a new `Token`. Log line "exceeded … RBAC sessions" means a client logs in on every call instead of reusing its id. |
-| 403 with code 5002 | User lacks the RBAC role, or the device refuses the user | Message says which: "RBAC role … required" is this service, anything else is the device's access map. |
-| 403 with code 5006 on a subscription | RBAC does not allow the user to subscribe to the device or property | The log line "Subscription join" has `authorized=false`. The user needs RBAC access to it. |
+| 403 with code 5008 | User lacks the RBAC role the service requires ("RBAC role … required") | The user needs that role (`RADE-SERVICES-JAPC-USER`, and the admin role on the admin API). |
+| 403 with code 5006 | RBAC refuses the user the operation on the device or property (GET, SET or subscribe) | For a subscription the log line "Subscription join" has `authorized=false`. The user needs RBAC access to it. |
+| 503 with code 5009 | The RBAC server cannot be reached (logins and token renewals) | Check the network from the pod to the RBAC server and the RBAC service itself. ERROR line with the cause. Not a user problem. |
 | 403 with code 5007 on a subscription | The property restricts Monitor and no access rule allows it to `RADE-SERVICES-JAPC-SUBSCRIBER` | Ask the device class's RBAC class administrators for an access rule in CCDE that allows that role Monitor, on the role alone (no location or application), then regenerated and reloaded access maps. |
+| Subscription closes with 4008 | The renewed token lacks the required role (checked at each token renewal) | The user needs the role again, then subscribes again. |
+| Subscription closes with 4009 | The RBAC server could not be reached at a token renewal | As for 503 with code 5009; the client subscribes again. |
 | Subscription closes with 4006 | RBAC no longer allows the user to subscribe, after the token was renewed | The user needs RBAC access to the device or property again. |
-| Subscription (device or timing) closes with 4002 | The renewed token lacks the required role (checked at each token renewal), or the RBAC session was revoked or ended, or a `Token` expired | The user subscribes again after logging in. |
+| Subscription (device or timing) closes with 4002 | The RBAC session was revoked or ended, or a `Token` expired | The user subscribes again after logging in. |
 | 429 with code 5005 | Per-user rate or subscription limit | DEBUG lines only, see Observing. Check "Clients" in the admin panel. Fix the client, or set `requests-per-second-by-user.<user>`. |
 | 429 with code 5005 on `PUT /rbac/session`, or on any call with `Rbac: Token` | Too many failed logins or failed `Token` requests from that address | Wait a minute. A client with a wrong or expired password, or an expired `Token`, is retrying in a loop; find it in the log: `grep "from <address> failed with 401"`. |
 | 502 with code 5000 on a `/timing` route or event | timing-client could not read the XTIM devices or the timing REST API, or a timing value holds an exception | Check the XTIM device. On LHC front-ends they need a token, which timing-client takes from the subscriber account (`SUBSCRIBER_*`). |

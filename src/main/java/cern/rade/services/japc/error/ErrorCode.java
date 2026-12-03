@@ -26,18 +26,20 @@ import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 /**
- * The error codes of the service (5000 to 5007) and the only mapping from an exception to its code, HTTP status and
+ * The error codes of the service (5000 to 5009) and the only mapping from an exception to its code, HTTP status and
  * client message.
  */
 public enum ErrorCode {
-    JAPC_ERROR(5000),
+    DEVICE_ERROR(5000),
     CODEC_ERROR(5001),
-    RBAC_ERROR(5002),
+    UNAUTHENTICATED(5002),
     BAD_REQUEST(5003),
     INTERNAL_ERROR(5004),
     RATE_LIMITED(5005),
-    SUBSCRIBE_DENIED(5006),
-    SUBSCRIBER_DENIED(5007);
+    ACCESS_DENIED(5006),
+    SUBSCRIBER_DENIED(5007),
+    ROLE_MISSING(5008),
+    RBAC_UNAVAILABLE(5009);
 
     private static final int MAX_CLOSE_REASON_BYTES = 123;
     private final int value;
@@ -55,7 +57,7 @@ public enum ErrorCode {
         while (reason.getBytes(StandardCharsets.UTF_8).length > MAX_CLOSE_REASON_BYTES) {
             reason = reason.substring(0, reason.length() - 1);
         }
-        return new CloseStatus(4000 + (value - JAPC_ERROR.value), reason);
+        return new CloseStatus(4000 + (value - DEVICE_ERROR.value), reason);
     }
 
     /**
@@ -78,13 +80,17 @@ public enum ErrorCode {
         if (e instanceof HttpMessageNotReadableException) {
             return BAD_REQUEST;
         }
-        if (e instanceof TokenFormatException || e instanceof AuthenticationException
-                || e instanceof AccessDeniedException
-                || causedBy(e, AuthorizationException.class) || causedBy(e, SecurityException.class)) {
-            return RBAC_ERROR;
+        if (e instanceof TokenFormatException || e instanceof AuthenticationException) {
+            return UNAUTHENTICATED;
+        }
+        if (e instanceof AccessDeniedException) {
+            return ROLE_MISSING;
+        }
+        if (causedBy(e, AuthorizationException.class) || causedBy(e, SecurityException.class)) {
+            return ACCESS_DENIED;
         }
         if (e instanceof ParameterException || e instanceof TimingException) {
-            return JAPC_ERROR;
+            return DEVICE_ERROR;
         }
         if (e instanceof CodecException) {
             return CODEC_ERROR;

@@ -77,7 +77,7 @@ public class RbacHeaderFilter extends OncePerRequestFilter {
             return;
         } catch (AuthenticationException e) {
             SecurityContextHolder.clearContext();
-            SecurityErrorWriter.write(request, response, HttpStatus.UNAUTHORIZED, ErrorCode.RBAC_ERROR, ErrorCode.message(e));
+            SecurityErrorWriter.write(request, response, HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, ErrorCode.message(e));
             return;
         }
         try {

@@ -127,7 +127,7 @@ public class SubscriptionService implements ParameterValueListener {
             }
         } catch (RuntimeException e) {
             stopSubscription();
-            if (subscriber != null && ErrorCode.of(e) == ErrorCode.RBAC_ERROR) {
+            if (subscriber != null && ErrorCode.of(e) == ErrorCode.ACCESS_DENIED) {
                 throw subscriberDenied(e);
             }
             throw e;

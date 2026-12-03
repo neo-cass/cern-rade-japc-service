@@ -1,5 +1,6 @@
 package cern.rade.services.japc.error;
 
+import cern.japc.core.ParameterException;
 import cern.rade.services.codec.CodecException;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -57,7 +58,7 @@ class ErrorCodeTest {
         assertEquals(HttpStatus.FORBIDDEN, ErrorCode.httpStatus(refused));
         assertEquals("no Monitor", ErrorCode.message(refused));
         assertEquals(4007, ErrorCode.of(refused).closeStatus("x").getCode());
-        assertEquals(4006, ErrorCode.SUBSCRIBE_DENIED.closeStatus("x").getCode());
+        assertEquals(4006, ErrorCode.ACCESS_DENIED.closeStatus("x").getCode());
     }
 
     @Test
@@ -69,11 +70,35 @@ class ErrorCodeTest {
     }
 
     @Test
-    void refusedAccessIsAnRbacErrorWithItsMessage() {
-        AccessDeniedException refused = new AccessDeniedException("RBAC does not allow alice to subscribe to DEV/Prop");
+    void aMissingRoleIsForbiddenWithItsMessage() {
+        AccessDeniedException refused = new AccessDeniedException("RBAC role USER required");
 
-        assertEquals(ErrorCode.RBAC_ERROR, ErrorCode.of(refused));
+        assertEquals(ErrorCode.ROLE_MISSING, ErrorCode.of(refused));
         assertEquals(HttpStatus.FORBIDDEN, ErrorCode.httpStatus(refused));
-        assertEquals("RBAC does not allow alice to subscribe to DEV/Prop", ErrorCode.message(refused));
+        assertEquals("RBAC role USER required", ErrorCode.message(refused));
+        assertEquals(4008, ErrorCode.ROLE_MISSING.closeStatus("x").getCode());
+    }
+
+    @Test
+    void aDeviceRbacRefusalOfTheUserIsAccessDenied() {
+        ParameterException refused = new ParameterException("DEV/Prop", "denied", new cern.cmw.rda3.common.exception.SecurityException("denied"));
+
+        assertEquals(ErrorCode.ACCESS_DENIED, ErrorCode.of(refused));
+        assertEquals(HttpStatus.FORBIDDEN, ErrorCode.httpStatus(refused));
+    }
+
+    @Test
+    void anInvalidTokenOrLoginIsUnauthenticated() {
+        assertEquals(ErrorCode.UNAUTHENTICATED, ErrorCode.of(new cern.rbac.client.authentication.AuthenticationException("bad login")));
+        assertEquals(HttpStatus.UNAUTHORIZED, ErrorCode.httpStatus(new cern.rbac.client.authentication.AuthenticationException("bad login")));
+    }
+
+    @Test
+    void rbacUnavailableIsA503() {
+        RefusedException refused = new RefusedException(ErrorCode.RBAC_UNAVAILABLE, HttpStatus.SERVICE_UNAVAILABLE, "RBAC server cannot be reached");
+
+        assertEquals(ErrorCode.RBAC_UNAVAILABLE, ErrorCode.of(refused));
+        assertEquals("RBAC server cannot be reached", ErrorCode.message(refused));
+        assertEquals(4009, ErrorCode.RBAC_UNAVAILABLE.closeStatus("x").getCode());
     }
 }

@@ -34,7 +34,7 @@ public final class UserAccess {
             return false;
         }
         if (!user.roles().contains(requiredRole)) {
-            throw new RefusedException(ErrorCode.RBAC_ERROR, HttpStatus.FORBIDDEN, RbacProperties.roleRequired(requiredRole));
+            throw new RefusedException(ErrorCode.ROLE_MISSING, HttpStatus.FORBIDDEN, RbacProperties.roleRequired(requiredRole));
         }
         checkedTokenExpiry = tokenExpiry;
         return true;
