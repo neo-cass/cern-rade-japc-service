@@ -964,6 +964,24 @@ class ApiContractTest {
     }
 
     @Test
+    void timingSubscriptionIsClosedWhenTheRenewedTokenLacksTheRequiredRole() throws Exception {
+        TestSession user = session("recheck4");
+        OpenSubscription subscription = subscribe("/ws/v1/timing/domains/CPS/active-users", login(user));
+        user.roles("OTHER");
+        user.renewToken();
+        assertEquals(4002, subscription.closed().get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void openSubscriptionIsClosedWhenTheRenewedTokenLacksTheRequiredRole() throws Exception {
+        TestSession user = session("recheck5");
+        OpenSubscription subscription = subscribe("/ws/v1/devices/DEV/Prop", login(user));
+        user.roles("OTHER");
+        user.renewToken();
+        assertEquals(4002, subscription.closed().get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
     void adminSeesHowManyClientsShareASubscription() throws Exception {
         String selector = "?selector=CPS.USER.GROUPED";
         OpenSubscription first = subscribe("/ws/v1/devices/DEV/Prop" + selector, user("group1"));

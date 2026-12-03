@@ -32,9 +32,10 @@ subscribed to.
 - A property whose access rules restrict Monitor ("Is Monitor" in CCDE) needs an access rule allowing
   `RADE-SERVICES-JAPC-SUBSCRIBER` the Monitor operation, then regenerated and reloaded access maps; without it the
   subscription is refused with 403 and error 5007.
-- When the user's token is renewed, `SubscriptionAccess` checks that it still carries the required role and that RBAC
-  still lets the user subscribe, so a removed role is noticed at most one token lifetime later (4002 for the role, 4006
-  for the device).
+- When the user's token is renewed, `UserAccess` checks that it still carries the required role (device and timing
+  subscriptions) and `SubscriptionAccess` that RBAC still lets the user subscribe (device subscriptions), so a removed
+  role is noticed at most one token lifetime later (4002 for the role, 4006 for the device).
 - The account's master token is requested for the RBAC maximum, 365 days. When it expires the session logs in again with
   the account's password, so a long-running pod needs no restart. It stops working only if the password changes and the
-  secret is not updated; subscriptions are then refused with 500 and error 5004.
+  secret is not updated; device subscriptions and timing reads and listeners are then refused with 500 and error 5004
+  (`SubscriberLogin`). A user's own failed login stays 401.

@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * The role and RBAC are checked when a client joins and again only when the user's token was renewed; a refusal or an
+ * RBAC is checked when a client joins and again only when the user's token was renewed; a refusal or an
  * ended session ends the subscription.
  */
 class SubscriptionAccessTest {
@@ -43,7 +43,7 @@ class SubscriptionAccessTest {
     }
 
     @Test
-    void renewedTokenWhoseRoleWasRemovedIsRefused() {
+    void renewedTokenIsRefusedWhenRbacNoLongerAllowsTheUser() {
         access.require();
         user.authorize((device, property) -> false);
         assertDoesNotThrow(access::require);
@@ -52,27 +52,7 @@ class SubscriptionAccessTest {
     }
 
     @Test
-    void renewedTokenWithoutTheRequiredRoleIsRefusedWithoutAskingRbac() {
-        access.require();
-        user.roles("OTHER");
-        assertDoesNotThrow(access::require);
-        user.renewToken();
-        RefusedException refused = assertThrows(RefusedException.class, access::require);
-        assertEquals(ErrorCode.RBAC_ERROR, refused.code());
-        assertEquals("RBAC role USER required", refused.getMessage());
-        assertEquals(1, user.authorizationChecks());
-    }
-
-    @Test
-    void renewedTokenKeepingTheRequiredRoleIsAllowed() {
-        access.require();
-        user.roles("USER", "OTHER");
-        user.renewToken();
-        assertDoesNotThrow(access::require);
-    }
-
-    @Test
-    void joinWithoutTheRequiredRoleIsRefused() {
+    void roleIsCheckedBeforeAskingRbac() {
         user.roles("OTHER");
         assertEquals(ErrorCode.RBAC_ERROR, assertThrows(RefusedException.class, access::require).code());
         assertEquals(0, user.authorizationChecks());

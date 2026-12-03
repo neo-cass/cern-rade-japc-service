@@ -8,8 +8,8 @@ import cern.rade.services.japc.error.RefusedException;
 import cern.rade.services.japc.parameter.ParameterAddress;
 import cern.rade.services.japc.parameter.ParameterProvider;
 import cern.rade.services.japc.rbac.RbacSession;
+import cern.rade.services.japc.subscription.SubscriberLogin;
 import cern.rade.services.japc.subscription.SubscriptionProperties;
-import cern.rbac.client.authentication.AuthenticationException;
 import io.micrometer.core.instrument.Metrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,7 +62,10 @@ public class SubscriptionService implements ParameterValueListener {
     }
 
     private void subscribe() throws ParameterException {
-        RbacSession.runAs(subscriber, sh::startMonitoring);
+        SubscriberLogin.callAs(subscriber, () -> {
+            sh.startMonitoring();
+            return null;
+        });
     }
 
     public void stopSubscription() {
@@ -124,16 +127,8 @@ public class SubscriptionService implements ParameterValueListener {
             }
         } catch (RuntimeException e) {
             stopSubscription();
-            if (subscriber != null) {
-                // This service only uses the subscriber's token, so an AuthenticationException is its own login failing,
-                // which the end user cannot fix: an internal error, not the 401 of the user's session
-                if (e instanceof AuthenticationException) {
-                    throw new RefusedException(ErrorCode.INTERNAL_ERROR, HttpStatus.INTERNAL_SERVER_ERROR,
-                            "The subscriber account could not get an RBAC token", e);
-                }
-                if (ErrorCode.of(e) == ErrorCode.RBAC_ERROR) {
-                    throw subscriberDenied(e);
-                }
+            if (subscriber != null && ErrorCode.of(e) == ErrorCode.RBAC_ERROR) {
+                throw subscriberDenied(e);
             }
             throw e;
         }

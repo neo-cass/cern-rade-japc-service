@@ -1,6 +1,7 @@
 package cern.rade.services.japc.timing;
 
 import cern.rade.services.japc.ApiPaths;
+import cern.rade.services.japc.rbac.RbacProperties;
 import cern.rade.services.japc.subscription.SubscriptionManager;
 import cern.rade.services.japc.subscription.SubscriptionProperties;
 import org.springframework.context.annotation.Bean;
@@ -16,17 +17,19 @@ public class TimingWebSocketConfigurator implements WebSocketConfigurer {
     private final TimingHandshakeInterceptor handshakeInterceptor;
     private final TimingListeners listeners;
     private final SubscriptionProperties properties;
+    private final String requiredRole;
 
     public TimingWebSocketConfigurator(TimingHandshakeInterceptor handshakeInterceptor, TimingListeners listeners,
-                                       SubscriptionProperties properties) {
+                                       SubscriptionProperties properties, RbacProperties rbac) {
         this.handshakeInterceptor = handshakeInterceptor;
         this.listeners = listeners;
         this.properties = properties;
+        this.requiredRole = rbac.requiredRole();
     }
 
     @Bean
     public SubscriptionManager timingManager() {
-        return new SubscriptionManager(properties, () -> new TimingConnection(listeners, properties.queueSize()));
+        return new SubscriptionManager(properties, () -> new TimingConnection(listeners, properties.queueSize(), requiredRole));
     }
 
     @Override

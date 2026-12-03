@@ -964,7 +964,7 @@ components:
         | 415 | 5003 | `Content-Type` not supported by the route |
         | 429 | 5005 | Rate limit of the RBAC user exceeded: requests per second (wait `Retry-After` seconds) or open subscriptions. On `PUT /rbac/session`, or on any call with `Rbac: Token`: too many failed logins or `Token` requests from the client's address (wait `Retry-After` seconds) |
         | 500 | 5001 | Value cannot be encoded in the requested format, e.g. a JAPC type LabVIEW cannot represent |
-        | 500 | 5004 | Internal error. The message is always `Internal error, id <id>`, where `<id>` is 12 hexadecimal characters and is different each time; the cause is in the service log next to the same id |
+        | 500 | 5004 | Internal error, including the service account failing to log in to RBAC (device subscriptions and timing reads). The message is always `Internal error, id <id>`, where `<id>` is 12 hexadecimal characters and is different each time; the cause is in the service log next to the same id |
         | 502 | 5000 | Device or middleware error, or a timing value that holds an exception |
         | 504 | 5000 | Device timeout |
       headers:

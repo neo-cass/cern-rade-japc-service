@@ -26,8 +26,8 @@ these clients, just a second secret, an extra request and in-memory state, plus 
   has ended, and (4006) if RBAC no longer lets the user subscribe.
   A `Token` is never renewed, so its subscriptions are closed when the token expires. The check runs in the ping loop of
   `SubscriptionManager`, so a revoked session or an expired `Token` ends the subscription within one ping interval, and a
-  removed role within the token lifetime (12 h). Timing subscriptions have no device to ask RBAC about; they are closed
-  only when the session ends or the `Token` expires.
+  removed role within the token lifetime (12 h). Timing subscriptions have no device to ask RBAC about, so they only get
+  the role and session checks, which `UserAccess` shares with device subscriptions.
 
 ## Consequences
 
