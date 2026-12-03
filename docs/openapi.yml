@@ -376,7 +376,7 @@ paths:
       description: The device and property that publish each event, to subscribe to with `/ws/v1/devices/{device}/{property}`.
       responses:
         '200':
-          description: The XTIMs.
+          description: The XTIMs. An event the domain has no XTIM for is absent, e.g. `startSuperCycle` in LNA, LHC and ADE.
           content:
             application/json:
               schema:

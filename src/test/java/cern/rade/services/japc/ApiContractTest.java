@@ -1063,6 +1063,9 @@ class ApiContractTest {
         JsonObject xtims = timing("/api/v1/timing/domains/CPS/xtims").getAsJsonObject();
         assertEquals("XTIM.PX.SCY-CT", xtims.getAsJsonObject("startCycle").get("device").getAsString());
         assertEquals("Acquisition", xtims.getAsJsonObject("startCycle").get("property").getAsString());
+        JsonObject lnaXtims = timing("/api/v1/timing/domains/LNA/xtims").getAsJsonObject();
+        assertFalse(lnaXtims.has("startSuperCycle"));
+        assertEquals("XTIM.AX.SGS-CT", lnaXtims.getAsJsonObject("startCycle").get("device").getAsString());
         for (String path : new String[]{"/api/v1/timing/bcds/scheduled", "/api/v1/timing/bcds/scheduled?variant=sps-alone"}) {
             JsonObject bcd = timing(path).getAsJsonObject();
             assertEquals(7, bcd.get("id").getAsInt());

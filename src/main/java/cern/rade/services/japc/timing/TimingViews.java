@@ -110,8 +110,12 @@ public final class TimingViews {
                 device(Xtims.getStartBasicPeriodDeviceName(domain), Xtims.getStartBasicPeriodParameterName(domain)));
     }
 
-    // timing-client names the parameter as device/property
+    // timing-client names the parameter as device/property, and gives null for an event the domain has no XTIM for
+    // (no start-super-cycle in LNA, LHC, ADE)
     private static Device device(String device, String parameter) {
+        if (parameter == null) {
+            return null;
+        }
         return new Device(device, parameter.substring(parameter.indexOf('/') + 1));
     }
 
