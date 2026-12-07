@@ -84,7 +84,7 @@ public class LabVIEWFormat extends Format {
                 responseHeaders.set(TYPE_DESCRIPTOR_HEADER, typeDescriptorToHeader(lvTypeDescriptor));
             }
         } else {
-            lvTypeDescriptor = LVTypeEncoder.describe(field != null ? field : property, latest);
+            lvTypeDescriptor = LVTypeEncoder.describe(field != null ? field : property, latest, valueDescriptor);
             responseHeaders.set(TYPE_DESCRIPTOR_HEADER, typeDescriptorToHeader(lvTypeDescriptor));
         }
         attributes.put(TYPE_DESCRIPTOR_ATTRIBUTE, lvTypeDescriptor);

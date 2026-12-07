@@ -61,7 +61,7 @@ public class LabVIEWConverter extends AbstractHttpMessageConverter<Object> {
                 body = LVDataEncoder.encode(labviewValue.value(), labviewValue.descriptor());
             } else {
                 NamedValue namedValue = (NamedValue) object;
-                LVTypeDescriptor descriptor = LVTypeEncoder.describe(namedValue.name(), namedValue.value());
+                LVTypeDescriptor descriptor = LVTypeEncoder.describe(namedValue.name(), namedValue.value(), namedValue.valueDescriptor());
                 outputMessage.getHeaders().set(LabVIEWFormat.TYPE_DESCRIPTOR_HEADER, LabVIEWFormat.typeDescriptorToHeader(descriptor));
                 body = LVDataEncoder.encode(namedValue.value(), descriptor);
             }

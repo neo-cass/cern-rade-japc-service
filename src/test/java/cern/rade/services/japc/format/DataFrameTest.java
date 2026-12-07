@@ -54,7 +54,7 @@ class DataFrameTest {
 
     @Test
     void labViewFrameHasTheSelectorAsAFlattenedStringBeforeTheData() throws Exception {
-        Map<String, Object> attributes = Map.of("typeDescriptor", LVTypeEncoder.describe("Prop", VALUE));
+        Map<String, Object> attributes = Map.of("typeDescriptor", LVTypeEncoder.describe("Prop", VALUE, () -> null));
         ByteBuffer frame = ((BinaryMessage) new LabVIEWFormat().dataFrame(VALUE, header(SelectorFactory.newSelector("CPS.USER.SFTPRO1")), attributes)).getPayload();
         assertEquals(LabVIEWFormat.DATA_MESSAGE, frame.get());
         assertEquals(111L, frame.getLong());
@@ -68,7 +68,7 @@ class DataFrameTest {
 
     @Test
     void labViewFrameOfAnUnmultiplexedParameterHasAnEmptySelector() throws Exception {
-        Map<String, Object> attributes = Map.of("typeDescriptor", LVTypeEncoder.describe("Prop", VALUE));
+        Map<String, Object> attributes = Map.of("typeDescriptor", LVTypeEncoder.describe("Prop", VALUE, () -> null));
         ByteBuffer frame = ((BinaryMessage) new LabVIEWFormat().dataFrame(VALUE, header(null), attributes)).getPayload();
         frame.position(17);
         assertEquals(0, frame.getInt());

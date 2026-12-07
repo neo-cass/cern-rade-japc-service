@@ -57,11 +57,12 @@ public class ParameterEndpoint {
             @RequestParam(value = "selector", required = false) String selector,
             @RequestParam(value = "fields", required = false) List<String> fields)
             throws ParameterException {
-        AcquiredParameterValue acquired = parameters.get(address(device, property, field, selector), RbacAuthentication.required());
+        ParameterAddress address = address(device, property, field, selector);
+        AcquiredParameterValue acquired = parameters.get(address, RbacAuthentication.required());
         return ResponseEntity
                 .ok()
                 .headers(responseHeaders(acquired))
-                .body(new NamedValue(field == null ? property : field, Fields.select(acquired.getValue(), fields)));
+                .body(new NamedValue(field == null ? property : field, Fields.select(acquired.getValue(), fields), () -> parameters.valueDescriptor(address)));
     }
 
     @GetMapping(value = {ApiPaths.DEVICE, ApiPaths.DEVICE_PROPERTY, ApiPaths.DEVICE_PROPERTY_FIELD},

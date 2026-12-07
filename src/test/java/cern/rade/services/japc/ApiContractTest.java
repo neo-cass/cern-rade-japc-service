@@ -22,6 +22,7 @@ import cern.japc.value.factory.DomainValueFactory;
 import cern.japc.value.spi.value.EnumItemData;
 import cern.japc.value.spi.value.EnumTypeRegistry;
 import cern.rade.services.codec.labview.LVTypeEncoder;
+import cern.rade.services.common.containers.labview.LVArrayDescriptor;
 import cern.rade.services.common.containers.labview.LVClusterDescriptor;
 import cern.rade.services.common.containers.labview.LVEnumSetDescriptor;
 import cern.rade.services.common.containers.labview.LVType;
@@ -234,6 +235,11 @@ class ApiContractTest {
         }
 
         private static ParameterValue value(String name) {
+            if (name.startsWith("EMPTYFLAGS/")) {
+                MapParameterValue map = MapParameterValueFactory.newMapParameterValue();
+                map.put("flags", SimpleParameterValueFactory.newSimpleParameterValue(new EnumItemSet[0]));
+                return map;
+            }
             if (name.startsWith("FLAGS/")) {
                 SimpleParameterValue flags = SimpleParameterValueFactory.newSimpleParameterValue(FLAGS_VALUE);
                 if (name.contains("#")) {
@@ -288,7 +294,7 @@ class ApiContractTest {
                     yield null;
                 }
                 case "createSubscription" -> subscription(name, (Selector) args[0], (ParameterValueListener) args[1]);
-                case "getValueDescriptor" -> name.startsWith("FLAGS/") ? flagsDescriptor(name) : null;
+                case "getValueDescriptor" -> name.startsWith("FLAGS/") || name.startsWith("EMPTYFLAGS/") ? flagsDescriptor(name) : null;
                 default -> null;
             });
         }
@@ -1561,6 +1567,15 @@ class ApiContractTest {
         assertEquals("flags", completed.getName());
         assertArrayEquals(all, enumSetItems(completed));
         assertArrayEquals(new byte[]{0, 1, 1}, field.body());
+    }
+
+    @Test
+    void getInLabViewFormatWithoutDescriptorDescribesAnEmptyEnumSetArrayWithAllItems() throws Exception {
+        HttpResponse<byte[]> response = get("/api/v1/devices/EMPTYFLAGS/Prop").rbac(user("flags4")).accept(LABVIEW).send();
+        assertStatus(200, response);
+        LVClusterDescriptor property = (LVClusterDescriptor) LabVIEWFormat.typeDescriptorFromHeader(header(response, LabVIEWFormat.TYPE_DESCRIPTOR_HEADER));
+        LVArrayDescriptor array = (LVArrayDescriptor) property.getFieldDescriptors()[0];
+        assertArrayEquals(new String[]{"BUSY", "FAULT", "READY"}, ((LVEnumSetDescriptor) array.getElemDescriptor()).getItems());
     }
 
     @Test
