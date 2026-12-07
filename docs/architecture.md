@@ -89,6 +89,7 @@ Paths not listed as public or matched above are denied.
 | Dependency | Used for | Notes |
 |---|---|---|
 | JAPC, CMW RDA3 (`cern.japc`, `cern.cmw`) | Device access | Versions pinned in `build.gradle.kts`. |
+| JAPC CCS (`japc-svc-ccs`), CCDB | Value descriptors of device parameters | Enabled in `ParameterProvider`. Without them RDA3 enums and enum sets arrive as plain integers and LabVIEW cannot encode or decode them. |
 | RBAC client (`cern.accsoft.security`) | Login, token validation and renewal | Only through `RbacGateway`. |
 | rade-codec, rade common (`cern.rade.services`) | JSON and LabVIEW encoding | Sibling projects, released separately. |
 | Spring Boot (web MVC, WebSocket, security, OAuth2 client, actuator, OpenTelemetry) | Framework | |

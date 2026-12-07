@@ -30,6 +30,8 @@ dependencies {
     implementation ("cern.japc:japc:PRO")
     implementation ("cern.japc:japc-ext-cmwrda3:PRO")
     implementation ("cern.japc:japc-value:PRO")
+    // Value descriptors from CCDB: without them RDA3 enums and enum sets arrive as plain integers
+    implementation ("cern.japc:japc-svc-ccs:PRO")
     implementation ("cern.japc:japc-ext-remote:PRO")
     // InCA virtual devices (CCDB creatorClass cern.japc.ext.inca.IncaExtParameterCreator, e.g. server inca_ps)
     implementation ("cern.japc:japc-ext-inca:PRO")

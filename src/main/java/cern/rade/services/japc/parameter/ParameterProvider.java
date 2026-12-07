@@ -21,8 +21,10 @@ public interface ParameterProvider {
      * @return a provider that creates the parameters with the JAPC parameter factory
      */
     static ParameterProvider japc() {
-        // Wraps every parameter so that subscriptions accept wildcard selectors; JAPC reads it when the factory is first used.
+        // JAPC reads both when the factory is first used: wildcard selectors in subscriptions; CCDB value
+        // descriptors, without which RDA3 enums arrive as plain integers.
         System.getProperties().putIfAbsent(ParameterFactoryConstants.SYSPROP_DEFAULT_WILDCARD_SUBSCRIPTION_ON, "true");
+        System.getProperties().putIfAbsent(ParameterFactoryConstants.SYSPROP_JAPC_CCS_DESCRIPTORS_ENABLED, "true");
         return name -> ParameterFactory.get().newParameter(name);
     }
 }
