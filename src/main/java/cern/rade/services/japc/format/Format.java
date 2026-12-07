@@ -3,6 +3,7 @@ package cern.rade.services.japc.format;
 import cern.japc.core.Selector;
 import cern.japc.core.ValueHeader;
 import cern.japc.value.ParameterValue;
+import cern.japc.value.ValueDescriptor;
 import cern.rade.services.codec.CodecException;
 import cern.rade.services.japc.error.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,6 +21,7 @@ import org.springframework.web.socket.WebSocketMessage;
 import java.io.IOException;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 /**
  * One wire format (JSON or LabVIEW): its media type, WebSocket subprotocol, converter, and how it encodes errors and
@@ -73,7 +75,11 @@ public abstract class Format {
         return null;
     }
 
-    public void prepareSubscription(HttpServletRequest request, HttpHeaders responseHeaders, String property, String field, ParameterValue latest, Map<String, Object> attributes) throws CodecException {
+    /**
+     * @param valueDescriptor gives the JAPC descriptor of the subscribed parameter, only when the format needs it; may give null
+     */
+    public void prepareSubscription(HttpServletRequest request, HttpHeaders responseHeaders, String property, String field, ParameterValue latest,
+                                    Supplier<ValueDescriptor> valueDescriptor, Map<String, Object> attributes) throws CodecException {
     }
 
     /**

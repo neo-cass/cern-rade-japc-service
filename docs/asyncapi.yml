@@ -467,7 +467,8 @@ components:
         | 21 + selector byte count | | LabVIEW flattened data |
 
         The selector is a LabVIEW flattened string: read it with *Unflatten From String* (type: string) at byte offset 17 and feed the *rest of string* output to the data decoding.
-        The data is described by the `Lv-Type-Descriptor` request header or, when absent, by the `Lv-Type-Descriptor` handshake response header.
+        The data is described by the `Lv-Type-Descriptor` handshake response header if there is one, otherwise by the `Lv-Type-Descriptor` request header.
+        The response header is sent when the request had no descriptor, or its descriptor had an enum set without Boolean: the descriptor is then completed with every item of the JAPC enum type, in JAPC code order.
 
         The descriptor can contain marked types, which LabVIEW cannot unflatten as they are: type code `0x60` is a discrete function (a 2D Array of DBL, 2 rows X and Y) and `0x61` an enum set (a Cluster of Boolean, one per item).
         Patch them back (`0x60` to `0x40`, `0x61` to `0x50`, at any nesting depth) before unflattening the descriptor, and remember which fields were marked.
@@ -530,6 +531,7 @@ components:
       description: |
         `labview-variant` only. Descriptor of the data frames, as in the REST API.
         When absent, the server derives it and returns it in the `Lv-Type-Descriptor` handshake response header.
+        An enum set without Boolean stands for every item of the JAPC enum type of the field: the server completes the descriptor and returns it in that header too.
     acqStamp:
       type: integer
       format: int64

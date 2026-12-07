@@ -10,10 +10,20 @@ import cern.japc.core.SubscriptionHandle;
 import cern.japc.core.ValueHeader;
 import cern.japc.core.factory.MapParameterValueFactory;
 import cern.japc.core.factory.SimpleParameterValueFactory;
+import cern.japc.value.EnumItemSet;
+import cern.japc.value.EnumRepresentation;
+import cern.japc.value.EnumType;
+import cern.japc.value.MapDescriptor;
 import cern.japc.value.MapParameterValue;
 import cern.japc.value.ParameterValue;
+import cern.japc.value.SimpleDescriptor;
+import cern.japc.value.SimpleParameterValue;
+import cern.japc.value.factory.DomainValueFactory;
+import cern.japc.value.spi.value.EnumItemData;
+import cern.japc.value.spi.value.EnumTypeRegistry;
 import cern.rade.services.codec.labview.LVTypeEncoder;
 import cern.rade.services.common.containers.labview.LVClusterDescriptor;
+import cern.rade.services.common.containers.labview.LVEnumSetDescriptor;
 import cern.rade.services.common.containers.labview.LVType;
 import cern.rade.services.common.containers.labview.LVTypeDescriptor;
 import cern.rade.services.japc.error.ErrorCode;
@@ -47,10 +57,13 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
+import java.io.BufferedReader;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.net.URI;
+import java.net.Socket;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -65,7 +78,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -79,6 +94,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -119,6 +135,11 @@ class ApiContractTest {
 
         record Set(String name, ParameterValue value) {
         }
+
+        /** The parameters of the devices named FLAGS have an enum set field "flags" whose value is {FAULT, READY}. */
+        static final EnumType FLAGS = EnumTypeRegistry.registerEnumTypeIfUnknown("ApiContractFlags", EnumRepresentation.INT,
+                java.util.Set.of(new EnumItemData(1, "BUSY"), new EnumItemData(2, "FAULT"), new EnumItemData(4, "READY")));
+        static final EnumItemSet FLAGS_VALUE = DomainValueFactory.newEnumItemSet(FLAGS, FLAGS.valueOf("FAULT"), FLAGS.valueOf("READY"));
 
         private interface Handler {
             Object handle(String method, Object[] args) throws Throwable;
@@ -213,6 +234,15 @@ class ApiContractTest {
         }
 
         private static ParameterValue value(String name) {
+            if (name.startsWith("FLAGS/")) {
+                SimpleParameterValue flags = SimpleParameterValueFactory.newSimpleParameterValue(FLAGS_VALUE);
+                if (name.contains("#")) {
+                    return flags;
+                }
+                MapParameterValue map = MapParameterValueFactory.newMapParameterValue();
+                map.put("flags", flags);
+                return map;
+            }
             if (name.contains("#")) {
                 return SimpleParameterValueFactory.newSimpleParameterValue(1.5);
             }
@@ -258,8 +288,14 @@ class ApiContractTest {
                     yield null;
                 }
                 case "createSubscription" -> subscription(name, (Selector) args[0], (ParameterValueListener) args[1]);
+                case "getValueDescriptor" -> name.startsWith("FLAGS/") ? flagsDescriptor(name) : null;
                 default -> null;
             });
+        }
+
+        private static Object flagsDescriptor(String name) {
+            SimpleDescriptor field = (SimpleDescriptor) stub(SimpleDescriptor.class, (method, args) -> method.equals("getEnumType") ? FLAGS : null);
+            return name.contains("#") ? field : stub(MapDescriptor.class, (method, args) -> method.equals("get") ? field : null);
         }
 
         private static SubscriptionHandle subscription(String name, Selector selector, ParameterValueListener listener) {
@@ -550,6 +586,61 @@ class ApiContractTest {
         assertEquals(nameOf(code), error.get("name").getAsString(), body);
         assertEquals("rade-japc GET " + path.replaceFirst("\\?.*", ""), error.get("source").getAsString());
         return error;
+    }
+
+    /**
+     * The response headers (names in lower case) of a successful LabVIEW WebSocket handshake, which the JDK client does not expose.
+     */
+    private static Map<String, String> labViewHandshakeHeaders(String path, String rbac, String descriptor) throws Exception {
+        try (Socket socket = new Socket("localhost", port)) {
+            socket.setSoTimeout(30_000);
+            socket.getOutputStream().write(("GET " + path + " HTTP/1.1\r\nHost: localhost:" + port + "\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n"
+                    + "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Protocol: labview-variant\r\n"
+                    + "Rbac: " + rbac + "\r\n" + LabVIEWFormat.TYPE_DESCRIPTOR_HEADER + ": " + descriptor + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+            String status = reader.readLine();
+            assertTrue(status.contains(" 101 "), status);
+            Map<String, String> headers = new HashMap<>();
+            for (String line = reader.readLine(); line != null && !line.isEmpty(); line = reader.readLine()) {
+                headers.put(line.substring(0, line.indexOf(':')).toLowerCase(Locale.ROOT), line.substring(line.indexOf(':') + 1).trim());
+            }
+            return headers;
+        }
+    }
+
+    /**
+     * The data of the first frame of a LabVIEW subscription, after the stamps and the selector.
+     */
+    private static byte[] firstLabViewFrameData(String path, String rbac, String descriptor) throws Exception {
+        CompletableFuture<ByteBuffer> first = new CompletableFuture<>();
+        WebSocket socket = socket(rbac, "labview-variant").header(LabVIEWFormat.TYPE_DESCRIPTOR_HEADER, descriptor).buildAsync(
+                URI.create("ws://localhost:" + port + path), new WebSocket.Listener() {
+                    @Override
+                    public CompletionStage<?> onBinary(WebSocket webSocket, ByteBuffer data, boolean last) {
+                        first.complete(ByteBuffer.allocate(data.remaining()).put(data).flip());
+                        webSocket.request(1);
+                        return null;
+                    }
+                }).get(30, TimeUnit.SECONDS);
+        try {
+            ByteBuffer frame = first.get(30, TimeUnit.SECONDS);
+            frame.position(1 + 8 + 8);
+            frame.position(frame.position() + 4 + frame.getInt(frame.position()));
+            byte[] data = new byte[frame.remaining()];
+            frame.get(data);
+            return data;
+        } finally {
+            socket.abort();
+        }
+    }
+
+    private static String enumSetDescriptor(String property, String field, String... items) throws Exception {
+        LVTypeDescriptor enumSet = new LVEnumSetDescriptor(field, items);
+        return LabVIEWFormat.typeDescriptorToHeader(property == null ? enumSet : new LVClusterDescriptor(property, new LVTypeDescriptor[]{enumSet}));
+    }
+
+    private static String[] enumSetItems(LVTypeDescriptor descriptor) {
+        return ((LVEnumSetDescriptor) (descriptor instanceof LVClusterDescriptor cluster ? cluster.getFieldDescriptors()[0] : descriptor)).getItems();
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -1453,6 +1544,39 @@ class ApiContractTest {
     }
 
     @Test
+    void getInLabViewFormatCompletesAnEmptyEnumSetAndReturnsTheCompletedDescriptor() throws Exception {
+        String rbac = user("flags1");
+        String[] all = {"BUSY", "FAULT", "READY"};
+
+        HttpResponse<byte[]> property = get("/api/v1/devices/FLAGS/Prop").rbac(rbac).descriptor(enumSetDescriptor("Prop", "flags")).accept(LABVIEW).send();
+        assertStatus(200, property);
+        LVTypeDescriptor completed = LabVIEWFormat.typeDescriptorFromHeader(header(property, LabVIEWFormat.TYPE_DESCRIPTOR_HEADER));
+        assertEquals("Prop", completed.getName());
+        assertArrayEquals(all, enumSetItems(completed));
+        assertArrayEquals(new byte[]{0, 1, 1}, property.body());
+
+        HttpResponse<byte[]> field = get("/api/v1/devices/FLAGS/Prop/flags").rbac(rbac).descriptor(enumSetDescriptor(null, "flags")).accept(LABVIEW).send();
+        assertStatus(200, field);
+        completed = LabVIEWFormat.typeDescriptorFromHeader(header(field, LabVIEWFormat.TYPE_DESCRIPTOR_HEADER));
+        assertEquals("flags", completed.getName());
+        assertArrayEquals(all, enumSetItems(completed));
+        assertArrayEquals(new byte[]{0, 1, 1}, field.body());
+    }
+
+    @Test
+    void getInLabViewFormatWithoutAnEmptyEnumSetSendsNoDescriptor() throws Exception {
+        HttpResponse<byte[]> response = get("/api/v1/devices/FLAGS/Prop").rbac(user("flags2")).descriptor(enumSetDescriptor("Prop", "flags", "READY", "FAULT")).accept(LABVIEW).send();
+        assertStatus(200, response);
+        assertNull(header(response, LabVIEWFormat.TYPE_DESCRIPTOR_HEADER));
+        assertArrayEquals(new byte[]{1, 1}, response.body());
+    }
+
+    @Test
+    void getInLabViewFormatWithAnEmptyEnumSetOfAParameterWithoutEnumTypeIsABadRequest() throws Exception {
+        assertStatus(400, get("/api/v1/devices/DEV/Prop").rbac(user("flags3")).descriptor(enumSetDescriptor("Prop", "flags")).accept(LABVIEW).send());
+    }
+
+    @Test
     void getsCarryTheSelectorAndStampsOfTheValue() throws Exception {
         String rbac = user("stamps1");
         String selector = "?selector=CPS.USER.SFTPRO1";
@@ -1494,6 +1618,27 @@ class ApiContractTest {
         } finally {
             socket.abort();
         }
+    }
+
+    @Test
+    void labViewSubscriptionCompletesAnEmptyEnumSetAndReturnsTheCompletedDescriptor() throws Exception {
+        String descriptor = enumSetDescriptor("Prop", "flags");
+
+        Map<String, String> headers = labViewHandshakeHeaders("/ws/v1/devices/FLAGS/Prop", user("flagsws1"), descriptor);
+        LVTypeDescriptor completed = LabVIEWFormat.typeDescriptorFromHeader(headers.get("lv-type-descriptor"));
+        assertEquals("Prop", completed.getName());
+        assertArrayEquals(new String[]{"BUSY", "FAULT", "READY"}, enumSetItems(completed));
+
+        assertArrayEquals(new byte[]{0, 1, 1}, firstLabViewFrameData("/ws/v1/devices/FLAGS/Prop", user("flagsws2"), descriptor));
+    }
+
+    @Test
+    void labViewSubscriptionWithoutAnEmptyEnumSetGetsNoDescriptor() throws Exception {
+        String descriptor = enumSetDescriptor("Prop", "flags", "READY", "FAULT");
+
+        assertFalse(labViewHandshakeHeaders("/ws/v1/devices/FLAGS/Prop", user("flagsws3"), descriptor).containsKey("lv-type-descriptor"));
+
+        assertArrayEquals(new byte[]{1, 1}, firstLabViewFrameData("/ws/v1/devices/FLAGS/Prop", user("flagsws4"), descriptor));
     }
 
     @Test

@@ -38,19 +38,26 @@ public class ParameterService {
     public void set(ParameterAddress address, ValueSource source, RbacSession session) throws ParameterException, CodecException {
         Parameter parameter = parameters.newParameter(address.parameterName());
         Selector selector = SelectorFactory.newSelector(address.selector());
-        ParameterValue parameterValue = source.valueFor(() -> valueDescriptor(address, parameter));
+        ParameterValue parameterValue = source.valueFor(() -> valueDescriptor(address.parameterName(), parameter));
         RbacSession.runAs(session, () -> parameter.setValue(selector, parameterValue));
+    }
+
+    /**
+     * @return the JAPC descriptor of the parameter, see {@link #valueDescriptor(String, Parameter)}
+     */
+    public ValueDescriptor valueDescriptor(ParameterAddress address) throws ParameterException {
+        return valueDescriptor(address.parameterName(), parameters.newParameter(address.parameterName()));
     }
 
     /**
      * @return the JAPC descriptor of the parameter, or null if it cannot be obtained: a decoder only fails if it
      * actually needs it, with a more specific message than the reason why it is missing.
      */
-    private ValueDescriptor valueDescriptor(ParameterAddress address, Parameter parameter) {
+    public static ValueDescriptor valueDescriptor(String parameterName, Parameter parameter) {
         try {
             return parameter.getValueDescriptor();
         } catch (RuntimeException e) {
-            logger.warn("No JAPC descriptor for {}: {}", address.parameterName(), e.toString());
+            logger.warn("No JAPC descriptor for {}: {}", parameterName, e.toString());
             return null;
         }
     }

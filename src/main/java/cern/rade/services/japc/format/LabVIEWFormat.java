@@ -2,6 +2,7 @@ package cern.rade.services.japc.format;
 
 import cern.japc.core.ValueHeader;
 import cern.japc.value.ParameterValue;
+import cern.japc.value.ValueDescriptor;
 import cern.rade.services.codec.CodecException;
 import cern.rade.services.codec.labview.LVDataEncoder;
 import cern.rade.services.codec.labview.LVErrorEncoder;
@@ -25,6 +26,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * The {@code application/labview-variant} format: LabVIEW flattened data, described by the {@code Lv-Type-Descriptor}
@@ -71,14 +73,19 @@ public class LabVIEWFormat extends Format {
     }
 
     @Override
-    public void prepareSubscription(HttpServletRequest request, HttpHeaders responseHeaders, String property, String field, ParameterValue latest, Map<String, Object> attributes) throws CodecException {
+    public void prepareSubscription(HttpServletRequest request, HttpHeaders responseHeaders, String property, String field, ParameterValue latest,
+                                    Supplier<ValueDescriptor> valueDescriptor, Map<String, Object> attributes) throws CodecException {
         String typeDescriptor = request.getHeader(TYPE_DESCRIPTOR_HEADER);
         LVTypeDescriptor lvTypeDescriptor;
         if (typeDescriptor != null) {
-            lvTypeDescriptor = matchDescriptor(typeDescriptorFromHeader(typeDescriptor), property, field);
+            LVTypeDescriptor requested = matchDescriptor(typeDescriptorFromHeader(typeDescriptor), property, field);
+            lvTypeDescriptor = LVTypeEncoder.completeEnumSets(requested, valueDescriptor);
+            if (lvTypeDescriptor != requested) {
+                responseHeaders.set(TYPE_DESCRIPTOR_HEADER, typeDescriptorToHeader(lvTypeDescriptor));
+            }
         } else {
             lvTypeDescriptor = LVTypeEncoder.describe(field != null ? field : property, latest);
-            responseHeaders.set(TYPE_DESCRIPTOR_HEADER, typeDescriptorToHeader(LVTypeEncoder.encodeTypeDescriptor(lvTypeDescriptor)));
+            responseHeaders.set(TYPE_DESCRIPTOR_HEADER, typeDescriptorToHeader(lvTypeDescriptor));
         }
         attributes.put(TYPE_DESCRIPTOR_ATTRIBUTE, lvTypeDescriptor);
     }
@@ -123,6 +130,10 @@ public class LabVIEWFormat extends Format {
 
     public static String typeDescriptorToHeader(short[] typeDescriptor) {
         return Base64.getUrlEncoder().encodeToString(BytesUtil.shortArrToByteArr(typeDescriptor));
+    }
+
+    public static String typeDescriptorToHeader(LVTypeDescriptor typeDescriptor) throws CodecException {
+        return typeDescriptorToHeader(LVTypeEncoder.encodeTypeDescriptor(typeDescriptor));
     }
 
     public static LVTypeDescriptor typeDescriptorFromHeader(String typeDescriptor) throws CodecException {

@@ -3,10 +3,12 @@ package cern.rade.services.japc.parameter.subscription;
 import cern.japc.core.*;
 import cern.japc.core.factory.SelectorFactory;
 import cern.japc.value.ParameterValue;
+import cern.japc.value.ValueDescriptor;
 import cern.rade.services.japc.error.ErrorCode;
 import cern.rade.services.japc.error.RefusedException;
 import cern.rade.services.japc.parameter.ParameterAddress;
 import cern.rade.services.japc.parameter.ParameterProvider;
+import cern.rade.services.japc.parameter.ParameterService;
 import cern.rade.services.japc.rbac.RbacSession;
 import cern.rade.services.japc.subscription.SubscriberLogin;
 import cern.rade.services.japc.subscription.SubscriptionProperties;
@@ -140,6 +142,13 @@ public class SubscriptionService implements ParameterValueListener {
                 "The device " + device + " refuses this service the subscription to " + device + "/" + property
                         + ": the device owner must add an access rule on " + device + "/" + property + " that gives the role "
                         + String.join(", ", subscriber.roles()) + " the Monitor operation, on the role alone (no location or application)", cause);
+    }
+
+    /**
+     * @return the JAPC descriptor of the subscribed parameter, null if it cannot be obtained, see {@link ParameterService#valueDescriptor(String, Parameter)}
+     */
+    public ValueDescriptor valueDescriptor() {
+        return ParameterService.valueDescriptor(parameterName, parameter);
     }
 
     public Latest latest() {

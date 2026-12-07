@@ -836,6 +836,7 @@ components:
         LabVIEW only. Descriptor to encode the response with (see `LvTypeDescriptor`).
         Must describe a cluster labelled with the property name or, for a field path, the field or a cluster labelled with the property containing only that field.
         When absent with `Accept: application/labview-variant`, the server derives the descriptor and returns it in the response.
+        On a GET, an enum set without Boolean stands for every item of the JAPC enum type of the field: the server completes the descriptor and returns it in the response.
       schema:
         $ref: '#/components/schemas/LvTypeDescriptor'
     LvTypeDescriptorBody:
@@ -880,7 +881,7 @@ components:
         pattern: '^Cached [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       example: Cached 3f2b8c1e-5d7a-4c2e-9b1f-0a6d4e8c2f71
     Lv-Type-Descriptor:
-      description: LabVIEW only, when the request had no `Lv-Type-Descriptor`. Descriptor of the response body.
+      description: LabVIEW only, when the request had no `Lv-Type-Descriptor`, or its descriptor had an enum set without Boolean (the descriptor is then completed). Descriptor of the response body.
       schema:
         $ref: '#/components/schemas/LvTypeDescriptor'
   requestBodies:
@@ -960,7 +961,7 @@ components:
         | HTTP status | `code` | Cause |
         |---|---|---|
         | 400 | 5000 | Value or selector rejected by the device (invalid argument, invalid request, bad setting value, or a selector the device refuses: invalid, missing, or `ALL` on a GET) |
-        | 400 | 5001 | Body or `Lv-Type-Descriptor` cannot be decoded. For example: data not matching the descriptor, a marked descriptor with the wrong layout (discrete function that is not a 2D Array of DBL, enum set that is not a Cluster of uniquely labelled Boolean), an enum item name the JAPC enum does not have, an unsigned value out of range, or an enum or enum set sent when the service cannot obtain the JAPC enum type of the parameter (the message names the field, e.g. `JAPC descriptor with enum type required for field mode`) |
+        | 400 | 5001 | Body or `Lv-Type-Descriptor` cannot be decoded. For example: data not matching the descriptor, a marked descriptor with the wrong layout (discrete function that is not a 2D Array of DBL, enum set that is not a Cluster of uniquely labelled Boolean), an enum item name the JAPC enum does not have, an unsigned value out of range, or an enum or enum set sent, or an enum set without Boolean requested, when the service cannot obtain the JAPC enum type of the parameter (the message names the field, e.g. `JAPC descriptor with enum type required for field mode`) |
         | 400 | 5003 | Malformed request, unknown timing BCD `variant`, `Lv-Type-Descriptor` does not match the path, unknown field in `fields`, device, property or field name that is empty or contains `/`, `#` or a control character, or a wildcard selector (`*` or `|`) on a GET or PUT |
         | 401 | 5002 | No `Rbac` header, invalid `Rbac` header, failed login, expired or invalid token, unknown, revoked or expired cached id (cached RBAC session), or a login scheme (`Explicit`, `Kerberos`, `Oauth`) on any call but `PUT /rbac/session` |
         | 403 | 5006 | RBAC refuses the user the operation on the device and property: the device's access rules give none of the user's roles the operation |
@@ -1158,10 +1159,12 @@ components:
 
         Enums use the item symbols, never the JAPC codes.
 
+        In a GET or subscription descriptor, an enum set without any Boolean (at any nesting depth) stands for every item of the JAPC enum type of its field. The server fills in the items from the JAPC descriptor of the parameter, as in the GET column below. In a SET descriptor it is the empty set.
+
         | | SET | GET |
         |---|---|---|
         | Enum | Flatten as usual. The service maps the item name to the device's code with the JAPC descriptor of the parameter. | When the service derives the descriptor: U16 Enum listing all items ordered by JAPC code; the value is the position. |
-        | Enum set | Marked `0x61`. May list only some of the items: the missing ones are not in the set. | Marked `0x61`, Boolean for every item in JAPC code order. |
+        | Enum set | Marked `0x61`. May list only some of the items: the missing ones are not in the set. Without Boolean it is the empty set, and the data has no byte for it. | Marked `0x61`, Boolean for every item in JAPC code order. When the request descriptor has an enum set without Boolean, the server completes it and returns the completed descriptor in the `Lv-Type-Descriptor` response header. |
         | Unsigned integers | U8 is set as short, U16 as int, U32 as long, U64 as long (error above 2^63-1). | Only when the client's `Lv-Type-Descriptor` declares an unsigned type, the value is then range checked. Otherwise the signed types above. |
 
         Not representable: `OBJECT` and undefined JAPC values, and the LabVIEW types extended, complex, physical quantity, path, picture, waveform, timestamp, variant and refnum.

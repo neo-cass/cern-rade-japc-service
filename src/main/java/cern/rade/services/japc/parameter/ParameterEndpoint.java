@@ -5,6 +5,7 @@ import cern.japc.core.ParameterException;
 import cern.japc.core.ValueHeader;
 import cern.japc.value.ParameterValue;
 import cern.rade.services.codec.CodecException;
+import cern.rade.services.codec.labview.LVTypeEncoder;
 import cern.rade.services.common.containers.labview.LVTypeDescriptor;
 import cern.rade.services.japc.ApiPaths;
 import cern.rade.services.japc.format.Format;
@@ -74,11 +75,16 @@ public class ParameterEndpoint {
             throws ParameterException, CodecException {
         LVTypeDescriptor lvTypeDescriptor = LabVIEWFormat.matchDescriptor(LabVIEWFormat.typeDescriptorFromHeader(typeDescriptor), property, field);
         ParameterAddress address = address(device, property == null ? lvTypeDescriptor.getName() : property, field, selector);
+        LVTypeDescriptor completed = LVTypeEncoder.completeEnumSets(lvTypeDescriptor, () -> parameters.valueDescriptor(address));
         AcquiredParameterValue acquired = parameters.get(address, RbacAuthentication.required());
+        HttpHeaders headers = responseHeaders(acquired);
+        if (completed != lvTypeDescriptor) {
+            headers.set(LabVIEWFormat.TYPE_DESCRIPTOR_HEADER, LabVIEWFormat.typeDescriptorToHeader(completed));
+        }
         return ResponseEntity
                 .ok()
-                .headers(responseHeaders(acquired))
-                .body(new LabVIEWValue(acquired.getValue(), lvTypeDescriptor));
+                .headers(headers)
+                .body(new LabVIEWValue(acquired.getValue(), completed));
     }
 
     @PutMapping({ApiPaths.DEVICE_PROPERTY, ApiPaths.DEVICE_PROPERTY_FIELD})

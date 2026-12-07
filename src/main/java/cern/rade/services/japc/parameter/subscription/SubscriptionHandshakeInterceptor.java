@@ -105,7 +105,7 @@ public class SubscriptionHandshakeInterceptor extends SubscriptionHandshake {
             if (fields != null){
                 attributes.put(SessionAttributes.FIELDS, fields);
             }
-            format.prepareSubscription(servletRequest, retHeaders, property, field, Fields.select(subscriptionService.latest().value(), fields), attributes);
+            format.prepareSubscription(servletRequest, retHeaders, property, field, Fields.select(subscriptionService.latest().value(), fields), subscriptionService::valueDescriptor, attributes);
             return true;
         } catch (Exception e) {
             subscriptionService.stopSubscription();
