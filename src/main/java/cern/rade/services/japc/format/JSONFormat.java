@@ -14,7 +14,6 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -45,16 +44,7 @@ public class JSONFormat extends Format {
     }
 
     private static String error(String type, ErrorCode code, String origin, String message) {
-        Map<String, Object> error = new LinkedHashMap<>();
-        if (type != null) {
-            error.put("type", type);
-        }
-        error.put("status", true);
-        error.put("code", code.value());
-        error.put("name", code.name());
-        error.put("source", "rade-japc " + origin);
-        error.put("message", message);
-        return JSON.writeValueAsString(error);
+        return JSON.writeValueAsString(errorMap(type, code, origin, message));
     }
 
     @Override

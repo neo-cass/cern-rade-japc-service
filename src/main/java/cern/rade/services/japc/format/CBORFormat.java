@@ -13,7 +13,6 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.dataformat.cbor.CBORMapper;
 
 import java.io.ByteArrayOutputStream;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -46,16 +45,7 @@ public class CBORFormat extends Format {
     }
 
     private static byte[] error(String type, ErrorCode code, String origin, String message) {
-        Map<String, Object> error = new LinkedHashMap<>();
-        if (type != null) {
-            error.put("type", type);
-        }
-        error.put("status", true);
-        error.put("code", code.value());
-        error.put("name", code.name());
-        error.put("source", "rade-japc " + origin);
-        error.put("message", message);
-        return CBOR.writeValueAsBytes(error);
+        return CBOR.writeValueAsBytes(errorMap(type, code, origin, message));
     }
 
     @Override
