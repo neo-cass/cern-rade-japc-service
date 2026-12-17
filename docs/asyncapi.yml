@@ -10,15 +10,7 @@ info:
     1. Open a WebSocket to a channel address. Select the format with `Sec-WebSocket-Protocol`: `json` (default when absent), `cbor` or `labview-variant`. Timing channels are `json` or `cbor`: `labview-variant` is refused with 406. The first offered subprotocol that the service knows is the one used, so an offer of `labview-variant, json` is refused with 406 too.
     2. The handshake fails with an HTTP error response, encoded as in the [REST API](/docs/rest), if there is no valid RBAC login (401, error `5002`), the user lacks the required role (403, error `5008`), the path is not recognized, or names an unknown timing domain or event (404), no offered subprotocol is known (400), RBAC does not allow the user to subscribe to the device and property (403, error `5006`), the device refuses the service account the subscription runs under (403, error `5007`), the RBAC server cannot be reached (503, error `5009`), the service account cannot log in to RBAC (500, error `5004`), the RBAC user exceeds its rate limit (429 with `Retry-After`, the seconds to wait) or its open subscription limit (429), the parameter cannot be subscribed or no first value arrives within 5 s. An `Origin` header other than the service's own is refused with 403 and no body.
     3. The first message is the current value. Each further update is one message. Every data message names the cycle `selector` it was acquired for, so one connection can carry the updates of several users (wildcard selector).
-    3a. With `cbor`, every message is a binary frame holding one CBOR (RFC 8949) map with the keys of the JSON message. Values have the shape of the JSON ones, with primitive arrays as RFC 8746 typed arrays: a tag over a byte string of little-endian elements. `byte_array_value` is held as 16-bit integers by japc-json and uses tag 77, like `short_array_value`. Boolean, string and enum arrays are plain CBOR arrays.
-
-    | Array value | CBOR tag | Element |
-    |---|---|---|
-    | `byte_array_value`, `short_array_value` | 77 | signed 16-bit integer, little-endian |
-    | `int_array_value` | 78 | signed 32-bit integer, little-endian |
-    | `long_array_value` | 79 | signed 64-bit integer, little-endian |
-    | `float_array_value` | 85 | IEEE 754 binary32, little-endian |
-    | `double_array_value` | 86 | IEEE 754 binary64, little-endian |
+    3a. With `cbor`, every message is a binary frame holding one CBOR (RFC 8949) map with the keys of the JSON message. Values have the shape of the JSON ones; primitive arrays are RFC 8746 typed arrays, with the tags and the byte-array rule given in the [REST API](/docs/rest).
 
     4. Device errors are sent as error messages and the subscription continues. Fatal errors close the connection with a close code and the error message as reason (at most 123 bytes).
 
@@ -432,7 +424,7 @@ components:
       contentType: application/cbor
       description: |
         Binary frame. Subprotocol `cbor`. One CBOR map with the keys of `jsonData` (`type`, `selector`, `acqStamp`, `cycleStamp`, `value`), where `value` has the shape of the REST API `Value` schema.
-        Primitive arrays in `value` are RFC 8746 typed arrays (tags 77, 78, 79, 85 and 86, see the table of the API description).
+        Primitive arrays in `value` are RFC 8746 typed arrays (see the [REST API](/docs/rest)).
       payload:
         type: string
         format: binary

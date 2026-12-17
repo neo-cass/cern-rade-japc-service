@@ -20,6 +20,7 @@ info:
     CBOR documents have the shape of the JSON ones: the same `@type` names, fields and error keys. Primitive arrays are RFC 8746 typed arrays: a tag over a byte string of little-endian elements.
     Byte arrays (`byte_array_value`) are held as 16-bit integers by japc-json and use tag 77, like `short_array_value`. Boolean, string and enum arrays are plain CBOR arrays.
     A request body may be CBOR too: a plain CBOR array of numbers is accepted wherever a typed array is.
+    Every route that answers `application/json` also answers `application/cbor` with the same schema (device, timing, RBAC session and admin). The route descriptions show `application/cbor` for `/devices`, `/timing/domains`, `GET /rbac/session` and `/admin/api/me` only, as examples.
 
     | Array value | CBOR tag | Element |
     |---|---|---|
@@ -255,14 +256,6 @@ paths:
                   properties:
                     name: {type: string, example: SFTPRO1}
                     number: {type: integer}
-            application/cbor:
-              schema:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    name: {type: string, example: SFTPRO1}
-                    number: {type: integer}
         4XX:
           $ref: '#/components/responses/Error'
         5XX:
@@ -279,11 +272,6 @@ paths:
           description: Fields, ordered by name.
           content:
             application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/TimingField'
-            application/cbor:
               schema:
                 type: array
                 items:
@@ -310,9 +298,6 @@ paths:
           description: The field.
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/TimingField'
-            application/cbor:
               schema:
                 $ref: '#/components/schemas/TimingField'
         4XX:
@@ -343,11 +328,6 @@ paths:
                 items:
                   type: string
               example: [LHC1, SFTPRO1]
-            application/cbor:
-              schema:
-                type: array
-                items:
-                  type: string
         4XX:
           $ref: '#/components/responses/Error'
         5XX:
@@ -371,9 +351,6 @@ paths:
               $ref: '#/components/headers/TimingSelector'
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/TimingSuperCycle'
-            application/cbor:
               schema:
                 $ref: '#/components/schemas/TimingSuperCycle'
         4XX:
@@ -404,11 +381,6 @@ paths:
                 additionalProperties:
                   type: string
               example: {SFTPRO1: CPS_SFTPRO}
-            application/cbor:
-              schema:
-                type: object
-                additionalProperties:
-                  type: string
         4XX:
           $ref: '#/components/responses/Error'
         5XX:
@@ -426,14 +398,6 @@ paths:
           description: The XTIMs. An event the domain has no XTIM for is absent, e.g. `startSuperCycle` in LNA, LHC and ADE.
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  startSuperCycle: {$ref: '#/components/schemas/TimingDevice'}
-                  startCycle: {$ref: '#/components/schemas/TimingDevice'}
-                  endCycle: {$ref: '#/components/schemas/TimingDevice'}
-                  startBasicPeriod: {$ref: '#/components/schemas/TimingDevice'}
-            application/cbor:
               schema:
                 type: object
                 properties:
@@ -459,9 +423,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TimingBcd'
-            application/cbor:
-              schema:
-                $ref: '#/components/schemas/TimingBcd'
         4XX:
           $ref: '#/components/responses/Error'
         5XX:
@@ -478,11 +439,6 @@ paths:
           description: The loaded BCDs, ordered by id.
           content:
             application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/TimingBcd'
-            application/cbor:
               schema:
                 type: array
                 items:
@@ -514,11 +470,6 @@ paths:
                 type: array
                 items:
                   type: string
-            application/cbor:
-              schema:
-                type: array
-                items:
-                  type: string
         4XX:
           $ref: '#/components/responses/Error'
         5XX:
@@ -542,16 +493,6 @@ paths:
           description: The check.
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  selector: {type: string}
-                  valid: {type: boolean, description: True if the selector resolves to at least one selector and all are valid}
-                  resolved:
-                    type: array
-                    items:
-                      type: string
-            application/cbor:
               schema:
                 type: object
                 properties:
@@ -685,9 +626,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminServiceInfo'
-            application/cbor:
-              schema:
-                $ref: '#/components/schemas/AdminServiceInfo'
         4XX:
           $ref: '#/components/responses/AdminError'
   /sessions:
@@ -705,11 +643,6 @@ paths:
           description: Cached RBAC sessions sorted by user, each user's most recently used first. The secret cached ids are not included.
           content:
             application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/AdminSession'
-            application/cbor:
               schema:
                 type: array
                 items:
@@ -780,11 +713,6 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/AdminSubscription'
-            application/cbor:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/AdminSubscription'
         4XX:
           $ref: '#/components/responses/AdminError'
   /subscriptions/groups:
@@ -799,11 +727,6 @@ paths:
           description: Groups, the most shared first.
           content:
             application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/AdminSubscriptionGroup'
-            application/cbor:
               schema:
                 type: array
                 items:
@@ -838,11 +761,6 @@ paths:
           description: Requests per RBAC user since the service started, by user name.
           content:
             application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/AdminClientRequests'
-            application/cbor:
               schema:
                 type: array
                 items:
