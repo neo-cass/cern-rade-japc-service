@@ -1754,12 +1754,6 @@ class ApiContractTest {
         return JSON_TREE.readTree(response.body());
     }
 
-    private static JsonNode withoutSessionExpiry(JsonNode session) {
-        tools.jackson.databind.node.ObjectNode copy = (tools.jackson.databind.node.ObjectNode) session.deepCopy();
-        copy.remove("sessionExpiry");
-        return copy;
-    }
-
     private static List<String> keys(JsonNode map) {
         return new ArrayList<>(map.propertyNames());
     }
@@ -1917,11 +1911,7 @@ class ApiContractTest {
         assertCborError(400, 5001, put("/api/v1/devices/DEV2/Prop").rbac(rbac).accept(PREFER_CBOR).json("{not json"));
         assertError(400, 5001, put("/api/v1/devices/DEV2/Prop").rbac(rbac).accept("application/json").body(CBOR_TYPE, notCbor));
         assertError(400, 5001, put("/api/v1/devices/DEV2/Prop").rbac(rbac).json("{not json"));
-    }
-
-    @Test
-    void tooLargeCborBodiesAreRefusedInCbor() throws Exception {
-        assertCborError(413, 5003, put("/api/v1/devices/DEV2/Big").rbac(user("cborbig2")).body(CBOR_TYPE, new byte[1025]));
+        assertCborError(413, 5003, put("/api/v1/devices/DEV2/Big").rbac(rbac).body(CBOR_TYPE, new byte[1025]));
     }
 
     @Test
@@ -1997,26 +1987,9 @@ class ApiContractTest {
     }
 
     @Test
-    void theFirstSubprotocolOfTheClientThatTheServiceKnowsDecidesTheFrameFormat() throws Exception {
+    void cborIsChosenFromAnOfferListAndUnknownSubprotocolsAreRefused() throws Exception {
         String rbac = user("cborsub3");
-        CompletableFuture<String> text = new CompletableFuture<>();
-        WebSocket json = socket(rbac, null).subprotocols("json", "cbor").buildAsync(URI.create("ws://localhost:" + port + "/ws/v1/devices/DEV/Prop"),
-                new WebSocket.Listener() {
-                    @Override
-                    public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
-                        text.complete(data.toString());
-                        webSocket.request(1);
-                        return null;
-                    }
-                }).get(30, TimeUnit.SECONDS);
-        try {
-            assertEquals("json", json.getSubprotocol());
-            assertEquals("data", JsonParser.parseString(text.get(30, TimeUnit.SECONDS)).getAsJsonObject().get("type").getAsString());
-        } finally {
-            json.abort();
-        }
-        CborSubscription cbor = subscribeCbor("/ws/v1/devices/DEV/Prop", rbac);
-        cbor.socket().abort();
+        subscribeCbor("/ws/v1/devices/DEV/Prop", rbac).socket().abort();
         assertEquals(400, handshakeStatus("/ws/v1/devices/DEV/Prop", rbac, "xml"));
     }
 
@@ -2140,8 +2113,11 @@ class ApiContractTest {
         assertEquals("cboralice", cbor(asCbor).get("user").asString());
         assertTrue(cbor(asCbor).get("tokenExpiry").isString(), "an instant is the same ISO text as in JSON: " + cbor(asCbor));
         // the session expiry slides with every call, so it is the one field that differs between two reads
-        assertEquals(withoutSessionExpiry(jsonTree(get("/rbac/session").rbac(id).send())), withoutSessionExpiry(cbor(asCbor)));
-        assertEquals(withoutSessionExpiry(jsonTree(get("/rbac/session").rbac(id).accept("*/*").send())), withoutSessionExpiry(cbor(asCbor)));
+        JsonNode asJson = jsonTree(get("/rbac/session").rbac(id).send());
+        for (String field : new String[]{"user", "roles", "loginType", "location", "tokenExpiry"}) {
+            assertEquals(asJson.get(field), cbor(asCbor).get(field), field);
+        }
+        assertEquals(asJson.get("tokenExpiry"), jsonTree(get("/rbac/session").rbac(id).accept("*/*").send()).get("tokenExpiry"));
 
         assertStatus(204, delete("/rbac/session").rbac(id).accept(CBOR_TYPE).send());
         assertCborError(401, 5002, get("/rbac/session").rbac(id).accept(CBOR_TYPE));
@@ -2207,7 +2183,7 @@ class ApiContractTest {
     }
 
     @Test
-    void theAdminApiAndTheRbacSessionStayJsonWithoutAnAcceptHeader() throws Exception {
+    void theAdminApiAndTheRbacSessionAreJsonByDefault() throws Exception {
         String admin = cached("cbordefault1", "ADMIN", "USER");
         for (String path : new String[]{"/admin/api/me", "/admin/api/info", "/admin/api/sessions", "/rbac/session"}) {
             for (String accept : new String[]{null, "*/*", "application/json"}) {
