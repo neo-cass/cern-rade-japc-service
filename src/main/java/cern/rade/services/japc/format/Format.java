@@ -24,7 +24,7 @@ import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
- * One wire format (JSON or LabVIEW): its media type, WebSocket subprotocol, converter, and how it encodes errors and
+ * One wire format (JSON, LabVIEW or CBOR): its media type, WebSocket subprotocol, converter, and how it encodes errors and
  * subscription frames.
  */
 public abstract class Format {

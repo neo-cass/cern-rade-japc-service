@@ -47,6 +47,8 @@ dependencies {
 
     implementation ("cern.rade.services:codec:PRO")
     implementation ("cern.rade.services:common:PRO")
+    // CBORMapper for the cbor format. Explicit version: CBNG has no PRO alias for it. Keep in step with jackson-bom.version above.
+    implementation ("tools.jackson.dataformat:jackson-dataformat-cbor:3.2.2")
 
     //necessary for log4j2 yaml config file to work
 

@@ -21,6 +21,7 @@ import cern.japc.value.SimpleParameterValue;
 import cern.japc.value.factory.DomainValueFactory;
 import cern.japc.value.spi.value.EnumItemData;
 import cern.japc.value.spi.value.EnumTypeRegistry;
+import cern.rade.services.codec.cbor.CBORCodec;
 import cern.rade.services.codec.labview.LVTypeEncoder;
 import cern.rade.services.common.containers.labview.LVArrayDescriptor;
 import cern.rade.services.common.containers.labview.LVClusterDescriptor;
@@ -57,8 +58,13 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.dataformat.cbor.CBORMapper;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Method;
@@ -342,6 +348,7 @@ class ApiContractTest {
                 "--service-properties.rate-limit.burst=3",
                 "--service-properties.rate-limit.requests-per-second-by-user.limited=1",
                 "--service-properties.rate-limit.requests-per-second-by-user.limited2=1",
+                "--service-properties.rate-limit.requests-per-second-by-user.limited3=1",
                 "--service-properties.rbac.subscriber.username=",
                 "--service-properties.rbac.subscriber.password=",
                 "--service-properties.rbac.subscriber.required=false",
@@ -1198,7 +1205,7 @@ class ApiContractTest {
     }
 
     @Test
-    void timingIsJsonOnlyAndFollowsTheApiVersionRules() throws Exception {
+    void timingIsNotInLabViewAndFollowsTheApiVersionRules() throws Exception {
         String rbac = user("timingjson");
         assertStatus(406, get("/api/v1/timing/domains").rbac(rbac).accept(LABVIEW).send());
         assertStatus(406, get("/api/timing/domains/CPS/active-users").rbac(rbac).accept(LABVIEW).send());
@@ -1725,5 +1732,491 @@ class ApiContractTest {
                 });
         ExecutionException failure = assertThrows(ExecutionException.class, () -> opening.get(30, TimeUnit.SECONDS));
         assertEquals(403, assertInstanceOf(WebSocketHandshakeException.class, failure.getCause()).getResponse().statusCode());
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // CBOR
+    // ---------------------------------------------------------------------------------------------------------------
+
+    private static final ObjectMapper CBOR = CBORMapper.builder().build();
+    private static final ObjectMapper JSON_TREE = JsonMapper.builder().build();
+    private static final String CBOR_TYPE = "application/cbor";
+    private static final String PREFER_CBOR = "application/cbor, application/json;q=0.9";
+    private static final List<String> ERROR_KEYS = List.of("status", "code", "name", "source", "message");
+
+    private static JsonNode cbor(HttpResponse<byte[]> response) {
+        assertTrue(header(response, "Content-Type").startsWith(CBOR_TYPE), header(response, "Content-Type"));
+        return CBOR.readTree(response.body());
+    }
+
+    private static JsonNode jsonTree(HttpResponse<byte[]> response) {
+        assertTrue(header(response, "Content-Type").startsWith("application/json"), header(response, "Content-Type"));
+        return JSON_TREE.readTree(response.body());
+    }
+
+    private static JsonNode withoutSessionExpiry(JsonNode session) {
+        tools.jackson.databind.node.ObjectNode copy = (tools.jackson.databind.node.ObjectNode) session.deepCopy();
+        copy.remove("sessionExpiry");
+        return copy;
+    }
+
+    private static List<String> keys(JsonNode map) {
+        return new ArrayList<>(map.propertyNames());
+    }
+
+    /**
+     * Asserts the CBOR error of the service, which has the keys of the JSON one, and returns it.
+     */
+    private static JsonNode assertCborError(int status, int code, Call call, HttpResponse<byte[]> response) {
+        assertEquals(status, response.statusCode(), Arrays.toString(response.body()));
+        return assertCborErrorBody(code, call.origin(), cbor(response));
+    }
+
+    private static JsonNode assertCborError(int status, int code, Call call) throws Exception {
+        return assertCborError(status, code, call, call.send());
+    }
+
+    private static JsonNode assertCborErrorBody(int code, String source, JsonNode error) {
+        assertEquals(ERROR_KEYS, keys(error), error.toString());
+        assertTrue(error.get("status").asBoolean(), error.toString());
+        assertEquals(code, error.get("code").asInt(), error.toString());
+        assertEquals(nameOf(code), error.get("name").asString(), error.toString());
+        assertEquals(source, error.get("source").asString(), error.toString());
+        assertNotNull(error.get("message"), error.toString());
+        return error;
+    }
+
+    /**
+     * The CBOR error of a refused handshake that offered {@code cbor}, after checking its status. A raw socket, because the JDK
+     * client hands the body of a refused handshake over as decoded text, which mangles binary.
+     */
+    private static JsonNode cborHandshakeError(int status, int code, String path, String rbac) throws Exception {
+        try (Socket socket = new Socket("localhost", port)) {
+            socket.setSoTimeout(30_000);
+            socket.getOutputStream().write(("GET " + path + " HTTP/1.1\r\nHost: localhost:" + port + "\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n"
+                    + "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Protocol: cbor\r\n"
+                    + (rbac == null ? "" : "Rbac: " + rbac + "\r\n") + "\r\n").getBytes(StandardCharsets.US_ASCII));
+            InputStream in = socket.getInputStream();
+            ByteArrayOutputStream head = new ByteArrayOutputStream();
+            while (!head.toString(StandardCharsets.ISO_8859_1).endsWith("\r\n\r\n")) {
+                int next = in.read();
+                assertNotEquals(-1, next, "response ended inside the headers: " + head);
+                head.write(next);
+            }
+            String[] lines = head.toString(StandardCharsets.ISO_8859_1).split("\r\n");
+            assertEquals(status, Integer.parseInt(lines[0].split(" ")[1]), lines[0]);
+            Map<String, String> headers = new HashMap<>();
+            for (int i = 1; i < lines.length && !lines[i].isEmpty(); i++) {
+                headers.put(lines[i].substring(0, lines[i].indexOf(':')).toLowerCase(Locale.ROOT), lines[i].substring(lines[i].indexOf(':') + 1).trim());
+            }
+            assertTrue(headers.get("content-type").startsWith(CBOR_TYPE), headers.toString());
+            byte[] body = in.readNBytes(Integer.parseInt(headers.get("content-length")));
+            return assertCborErrorBody(code, "rade-japc GET " + path.replaceFirst("\\?.*", ""), CBOR.readTree(body));
+        }
+    }
+
+    /**
+     * An open CBOR subscription whose first frame has arrived; {@code closed} completes with the close code the server sends.
+     */
+    private record CborSubscription(WebSocket socket, CompletableFuture<Integer> closed, List<JsonNode> frames) {
+    }
+
+    private static CborSubscription subscribeCbor(String path, String rbac) throws Exception {
+        CompletableFuture<Integer> closed = new CompletableFuture<>();
+        CompletableFuture<JsonNode> first = new CompletableFuture<>();
+        List<JsonNode> frames = new CopyOnWriteArrayList<>();
+        ByteArrayOutputStream pending = new ByteArrayOutputStream();
+        WebSocket socket = socket(rbac, null).subprotocols("cbor", "json").buildAsync(URI.create("ws://localhost:" + port + path), new WebSocket.Listener() {
+            @Override
+            public CompletionStage<?> onBinary(WebSocket webSocket, ByteBuffer data, boolean last) {
+                byte[] part = new byte[data.remaining()];
+                data.get(part);
+                pending.writeBytes(part);
+                if (last) {
+                    JsonNode frame = CBOR.readTree(pending.toByteArray());
+                    pending.reset();
+                    frames.add(frame);
+                    first.complete(frame);
+                }
+                webSocket.request(1);
+                return null;
+            }
+
+            @Override
+            public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+                first.completeExceptionally(new AssertionError("text frame in a cbor subscription: " + data));
+                return null;
+            }
+
+            @Override
+            public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String closeReason) {
+                closed.complete(statusCode);
+                return null;
+            }
+        }).get(30, TimeUnit.SECONDS);
+        assertEquals("cbor", socket.getSubprotocol());
+        first.get(30, TimeUnit.SECONDS);
+        return new CborSubscription(socket, closed, frames);
+    }
+
+    @Test
+    void cborIsServedWhenItComesFirstInAcceptAndJsonOtherwise() throws Exception {
+        String rbac = user("cborneg1");
+        HttpResponse<byte[]> asCbor = get(DATA).rbac(rbac).accept(PREFER_CBOR).send();
+        assertStatus(200, asCbor);
+        assertEquals(JSON_TREE.readTree(get(DATA).rbac(rbac).send().body()), cbor(asCbor));
+        assertEquals(1.5, cbor(asCbor).get("number").get("value").asDouble());
+        assertStamps(asCbor, "", "111", "222");
+
+        assertEquals(CBOR_TYPE, header(get(DATA).rbac(rbac).accept(CBOR_TYPE).send(), "Content-Type"));
+        assertEquals(CBOR_TYPE, header(get(DATA + "/number").rbac(rbac).accept(CBOR_TYPE).send(), "Content-Type"));
+        for (String accept : new String[]{null, "*/*", "application/json", "application/json, application/cbor;q=0.9", "application/cbor;q=0.1, application/json"}) {
+            Call call = get(DATA).rbac(rbac);
+            HttpResponse<byte[]> response = (accept == null ? call : call.accept(accept)).send();
+            assertStatus(200, response);
+            assertEquals(1.5, jsonTree(response).get("number").get("value").asDouble(), "Accept " + accept);
+        }
+    }
+
+    @Test
+    void cborCarriesPrimitiveArraysAsTypedArrays() throws Exception {
+        HttpResponse<byte[]> response = get("/api/v1/devices/BIG/Prop").rbac(user("cborbig1")).accept(CBOR_TYPE).send();
+        assertStatus(200, response);
+        double[] array = CBORCodec.decode(response.body()).castAsMap().getDoubles("array");
+        assertEquals(Stubs.BIG_ARRAY, array.length);
+        // far smaller than the 8 bytes per element that JSON would need as text, and not a list of CBOR numbers
+        assertTrue(response.body().length < Stubs.BIG_ARRAY * 8 + 200, "" + response.body().length);
+    }
+
+    @Test
+    void setAcceptsCborBodiesTypedOrPlain() throws Exception {
+        String rbac = user("cborset1");
+        MapParameterValue typed = MapParameterValueFactory.newMapParameterValue();
+        typed.setDouble("number", 2.5);
+        typed.setDoubles("array", new double[]{1, 2, 3});
+        HttpResponse<byte[]> response = put("/api/v1/devices/CBOR1/Prop").rbac(rbac).body(CBOR_TYPE, CBORCodec.encode(typed)).send();
+        assertStatus(200, response);
+        assertEquals(0, response.body().length);
+        assertSetNumber("CBOR1/Prop", 2.5);
+        assertArrayEquals(new double[]{1, 2, 3}, setOn("CBOR1/Prop").value().castAsMap().getDoubles("array"));
+
+        // arrays as plain lists of numbers, as a client without typed arrays sends them
+        byte[] plain = CBOR.writeValueAsBytes(JSON_TREE.readTree("{\"@type\":\"map_value\",\"number\":{\"@type\":\"double_value\",\"value\":3.5},"
+                + "\"array\":{\"@type\":\"double_array_value\",\"value\":[4.0,5.0]}}"));
+        assertStatus(200, put("/api/v1/devices/CBOR2/Prop").rbac(rbac).body(CBOR_TYPE, plain).send());
+        assertSetNumber("CBOR2/Prop", 3.5);
+        assertArrayEquals(new double[]{4, 5}, setOn("CBOR2/Prop").value().castAsMap().getDoubles("array"));
+    }
+
+    @Test
+    void errorsFollowAcceptThenTheRequestBodyFormat() throws Exception {
+        String rbac = user("cborerr1");
+        byte[] notCbor = "{not cbor".getBytes(StandardCharsets.UTF_8);
+        assertCborError(400, 5001, put("/api/v1/devices/DEV2/Prop").rbac(rbac).body(CBOR_TYPE, notCbor));
+        assertCborError(400, 5001, put("/api/v1/devices/DEV2/Prop").rbac(rbac).accept("*/*").body(CBOR_TYPE, notCbor));
+        assertCborError(400, 5001, put("/api/v1/devices/DEV2/Prop").rbac(rbac).accept(PREFER_CBOR).json("{not json"));
+        assertError(400, 5001, put("/api/v1/devices/DEV2/Prop").rbac(rbac).accept("application/json").body(CBOR_TYPE, notCbor));
+        assertError(400, 5001, put("/api/v1/devices/DEV2/Prop").rbac(rbac).json("{not json"));
+    }
+
+    @Test
+    void tooLargeCborBodiesAreRefusedInCbor() throws Exception {
+        assertCborError(413, 5003, put("/api/v1/devices/DEV2/Big").rbac(user("cborbig2")).body(CBOR_TYPE, new byte[1025]));
+    }
+
+    @Test
+    void everyErrorCodeThatARequestCanReachIsACborMap() throws Exception {
+        String rbac = user("cborerr2");
+        assertCborError(404, 5000, get("/api/v1/devices/NOPROP/Prop").rbac(rbac).accept(CBOR_TYPE));
+        assertCborError(400, 5001, put("/api/v1/devices/DEV2/Prop").rbac(rbac).accept(CBOR_TYPE).json("{not json"));
+        assertCborError(401, 5002, get(DATA).accept(CBOR_TYPE));
+        assertCborError(400, 5003, get(DATA + "?fields=nope").rbac(rbac).accept(CBOR_TYPE));
+        assertCborError(415, 5003, put("/api/v1/devices/DEV2/Prop").rbac(rbac).accept(CBOR_TYPE).body("text/plain", new byte[]{1}));
+        Call boom = get("/api/v1/devices/BOOM/Prop").rbac(rbac).accept(CBOR_TYPE);
+        HttpResponse<byte[]> response = boom.send();
+        JsonNode error = assertCborError(500, 5004, boom, response);
+        assertTrue(error.get("message").asString().matches("Internal error, id [0-9a-f]{12}"), error.toString());
+        assertCborError(403, 5006, get("/api/v1/devices/REFUSED/Prop").rbac(rbac).accept(CBOR_TYPE));
+        assertCborError(403, 5008, get(DATA).rbac(cached("cborrole1", "OTHER")).accept(CBOR_TYPE));
+        assertCborError(502, 5000, get("/api/v1/devices/MISSING/Prop").rbac(rbac).accept(CBOR_TYPE));
+    }
+
+    @Test
+    void aRateLimitedRequestGetsACborError() throws Exception {
+        String rbac = user("limited3");
+        for (int i = 0; i < 4; i++) {
+            Call call = get(DATA).rbac(rbac).accept(CBOR_TYPE);
+            HttpResponse<byte[]> response = call.send();
+            if (response.statusCode() == 429) {
+                assertCborError(429, 5005, call, response);
+                assertRetryAfter(response);
+                return;
+            }
+        }
+        throw new AssertionError("no 429");
+    }
+
+    @Test
+    void refusedHandshakesOfCborClientsGetCborErrors() throws Exception {
+        cborHandshakeError(403, 5008, "/ws/v1/devices/DEV/Prop", cached("cborws-norole", "OTHER"));
+        cborHandshakeError(401, 5002, "/ws/v1/devices/DEV/Prop", null);
+        TestSession refused = session("cborws-refused");
+        refused.authorize((device, property) -> !device.equals("PROTECTED"));
+        cborHandshakeError(403, 5006, "/ws/v1/devices/PROTECTED/Prop", login(refused));
+        cborHandshakeError(403, 5007, "/ws/v1/devices/DENIED_START/Prop", user("cborws-denied"));
+        cborHandshakeError(504, 5000, "/ws/v1/devices/SILENT/Prop", user("cborws-silent"));
+        cborHandshakeError(404, 5003, "/ws/v1/timing/domains/XYZ/active-users", user("cborws-timing"));
+    }
+
+    @Test
+    void aDeviceSubscriptionReceivesCborFrames() throws Exception {
+        CborSubscription subscription = subscribeCbor("/ws/v1/devices/DEV/Prop?selector=CPS.USER.SFTPRO1", user("cborsub1"));
+        try {
+            JsonNode frame = subscription.frames().get(0);
+            assertEquals(List.of("type", "selector", "acqStamp", "cycleStamp", "value"), keys(frame));
+            assertEquals("data", frame.get("type").asString());
+            assertEquals("CPS.USER.SFTPRO1", frame.get("selector").asString());
+            assertEquals(111, frame.get("acqStamp").asLong());
+            assertEquals(222, frame.get("cycleStamp").asLong());
+            assertEquals("map_value", frame.get("value").get("@type").asString());
+            assertEquals(1.5, frame.get("value").get("number").get("value").asDouble());
+        } finally {
+            subscription.socket().abort();
+        }
+    }
+
+    @Test
+    void aBigDeviceSubscriptionFrameCarriesATypedArray() throws Exception {
+        CborSubscription subscription = subscribeCbor("/ws/v1/devices/BIG/Prop", user("cborsub2"));
+        try {
+            // the array is one byte string of 8 bytes per element, not a list of numbers
+            assertEquals(Stubs.BIG_ARRAY * 8, subscription.frames().get(0).get("value").get("array").get("value").binaryValue().length);
+        } finally {
+            subscription.socket().abort();
+        }
+    }
+
+    @Test
+    void theFirstSubprotocolOfTheClientThatTheServiceKnowsDecidesTheFrameFormat() throws Exception {
+        String rbac = user("cborsub3");
+        CompletableFuture<String> text = new CompletableFuture<>();
+        WebSocket json = socket(rbac, null).subprotocols("json", "cbor").buildAsync(URI.create("ws://localhost:" + port + "/ws/v1/devices/DEV/Prop"),
+                new WebSocket.Listener() {
+                    @Override
+                    public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+                        text.complete(data.toString());
+                        webSocket.request(1);
+                        return null;
+                    }
+                }).get(30, TimeUnit.SECONDS);
+        try {
+            assertEquals("json", json.getSubprotocol());
+            assertEquals("data", JsonParser.parseString(text.get(30, TimeUnit.SECONDS)).getAsJsonObject().get("type").getAsString());
+        } finally {
+            json.abort();
+        }
+        CborSubscription cbor = subscribeCbor("/ws/v1/devices/DEV/Prop", rbac);
+        cbor.socket().abort();
+        assertEquals(400, handshakeStatus("/ws/v1/devices/DEV/Prop", rbac, "xml"));
+    }
+
+    @Test
+    void withoutASubprotocolTheFramesAreJsonText() throws Exception {
+        CompletableFuture<String> text = new CompletableFuture<>();
+        WebSocket socket = socket(user("cborsub4"), null).buildAsync(URI.create("ws://localhost:" + port + "/ws/v1/devices/DEV/Prop"),
+                new WebSocket.Listener() {
+                    @Override
+                    public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+                        text.complete(data.toString());
+                        webSocket.request(1);
+                        return null;
+                    }
+                }).get(30, TimeUnit.SECONDS);
+        try {
+            assertEquals("data", JsonParser.parseString(text.get(30, TimeUnit.SECONDS)).getAsJsonObject().get("type").getAsString());
+        } finally {
+            socket.abort();
+        }
+    }
+
+    @Test
+    void cborSubscriptionsAreClosedWithTheCloseCodeOfTheError() throws Exception {
+        TestSession ended = session("cborclose1");
+        CborSubscription subscription = subscribeCbor("/ws/v1/devices/DEV/Prop", login(ended));
+        ended.end();
+        assertEquals(4002, subscription.closed().get(10, TimeUnit.SECONDS));
+
+        TestSession refused = session("cborclose2");
+        subscription = subscribeCbor("/ws/v1/devices/DEV/Prop", login(refused));
+        refused.authorize((device, property) -> false);
+        refused.renewToken();
+        assertEquals(4006, subscription.closed().get(10, TimeUnit.SECONDS));
+
+        TestSession noRole = session("cborclose3");
+        subscription = subscribeCbor("/ws/v1/devices/DEV/Prop", login(noRole));
+        noRole.roles("OTHER");
+        noRole.renewToken();
+        assertEquals(4008, subscription.closed().get(10, TimeUnit.SECONDS));
+
+        TestSession timingEnded = session("cborclose4");
+        subscription = subscribeCbor("/ws/v1/timing/domains/CPS/active-users", login(timingEnded));
+        timingEnded.end();
+        assertEquals(4002, subscription.closed().get(10, TimeUnit.SECONDS));
+
+        TestSession timingNoRole = session("cborclose5");
+        subscription = subscribeCbor("/ws/v1/timing/domains/CPS/active-users", login(timingNoRole));
+        timingNoRole.roles("OTHER");
+        timingNoRole.renewToken();
+        assertEquals(4008, subscription.closed().get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void timingReadsAreTheSameTreeInCborAndJson() throws Exception {
+        String rbac = user("cbortiming1");
+        for (String path : new String[]{"domains", "domains/CPS/users", "domains/CPS/fields", "domains/CPS/fields/USER", "domains/CPS/fields/BEAM_ID",
+                "domains/CPS/xtims", "domains/LNA/xtims", "domains/CPS/active-users", "domains/CPS/supercycle", "domains/CPS/lsa-cycles",
+                "bcds/scheduled", "bcds/scheduled?variant=sps-alone", "bcds/loaded?variant=lei-alone", "cycles/5/beams",
+                "selectors/CPS.USER.SFTPRO1", "selectors/CPS.USER.*"}) {
+            HttpResponse<byte[]> asJson = get("/api/v1/timing/" + path).rbac(rbac).send();
+            HttpResponse<byte[]> asCbor = get("/api/v1/timing/" + path).rbac(rbac).accept(PREFER_CBOR).send();
+            assertStatus(200, asJson);
+            assertStatus(200, asCbor);
+            assertEquals(jsonTree(asJson), cbor(asCbor), path);
+        }
+        assertStamps(get("/api/v1/timing/domains/CPS/supercycle").rbac(rbac).accept(CBOR_TYPE).send(), "CPS.USER.SFTPRO1", "1000000000", "2000000000");
+    }
+
+    @Test
+    void timingErrorsAndOtherFormatsFollowTheNegotiation() throws Exception {
+        String rbac = user("cbortiming2");
+        assertCborError(404, 5003, get("/api/v1/timing/domains/XYZ/users").rbac(rbac).accept(CBOR_TYPE));
+        assertCborError(400, 5003, get("/api/v1/timing/bcds/scheduled?variant=other").rbac(rbac).accept(CBOR_TYPE));
+        assertCborError(404, 5003, get("/api/v2/timing/domains").rbac(rbac).accept(CBOR_TYPE));
+        assertStatus(406, get("/api/v1/timing/domains").rbac(rbac).accept("application/xml").send());
+        assertStatus(200, get("/api/v1/timing/domains").rbac(rbac).accept("*/*").send());
+        assertEquals("application/json", header(get("/api/v1/timing/domains").rbac(rbac).accept("*/*").send(), "Content-Type").split(";")[0]);
+        assertEquals("application/json", header(get("/api/v1/timing/domains").rbac(rbac).send(), "Content-Type").split(";")[0]);
+    }
+
+    @Test
+    void aTimingSubscriptionReceivesCborFrames() throws Exception {
+        CborSubscription subscription = subscribeCbor("/ws/v1/timing/domains/CPS/active-users", user("cbortiming3"));
+        JsonNode frame = subscription.frames().get(0);
+        assertEquals(List.of("type", "selector", "acqStamp", "cycleStamp", "value"), keys(frame));
+        assertEquals("data", frame.get("type").asString());
+        assertEquals("CPS.USER.SFTPRO1", frame.get("selector").asString());
+        assertEquals(1_000_000_000L, frame.get("acqStamp").asLong());
+        assertEquals("[\"SFTPRO1\"]", frame.get("value").toString());
+
+        Stubs.TIMING.happen(TimingEvent.ACTIVE_USERS, new TimingValue<>(4000, 3000, 0, "CPS.USER.LHC1", false, Set.of("LHC1")));
+        await("the new value", () -> subscription.frames().size() == 2);
+        assertEquals("CPS.USER.LHC1", subscription.frames().get(1).get("selector").asString());
+        subscription.socket().abort();
+    }
+
+    @Test
+    void aTimingExceptionIsACborErrorFrameAndTheClientStaysSubscribed() throws Exception {
+        CborSubscription subscription = subscribeCbor("/ws/v1/timing/domains/CPS/lsa-cycles", user("cbortiming4"));
+        Stubs.TIMING.happen(TimingEvent.LSA_CYCLES, new TimingValue<>(new IllegalStateException("no XTIM")));
+        await("the error frame", () -> subscription.frames().size() == 2);
+        JsonNode error = subscription.frames().get(1);
+        assertEquals(List.of("type", "status", "code", "name", "source", "message"), keys(error));
+        assertEquals("error", error.get("type").asString());
+        assertEquals(5000, error.get("code").asInt());
+        assertEquals("DEVICE_ERROR", error.get("name").asString());
+        assertFalse(subscription.closed().isDone());
+        subscription.socket().abort();
+    }
+
+    @Test
+    void theRbacSessionIsServedInCbor() throws Exception {
+        String id = header(put("/rbac/session").rbac("Test cboralice:USER").accept(CBOR_TYPE).send(), "Rbac");
+        HttpResponse<byte[]> login = put("/rbac/session").rbac(id).accept(CBOR_TYPE).send();
+        assertStatus(204, login);
+        assertEquals(0, login.body().length);
+
+        HttpResponse<byte[]> asCbor = get("/rbac/session").rbac(id).accept(PREFER_CBOR).send();
+        assertStatus(200, asCbor);
+        assertEquals("cboralice", cbor(asCbor).get("user").asString());
+        assertTrue(cbor(asCbor).get("tokenExpiry").isString(), "an instant is the same ISO text as in JSON: " + cbor(asCbor));
+        // the session expiry slides with every call, so it is the one field that differs between two reads
+        assertEquals(withoutSessionExpiry(jsonTree(get("/rbac/session").rbac(id).send())), withoutSessionExpiry(cbor(asCbor)));
+        assertEquals(withoutSessionExpiry(jsonTree(get("/rbac/session").rbac(id).accept("*/*").send())), withoutSessionExpiry(cbor(asCbor)));
+
+        assertStatus(204, delete("/rbac/session").rbac(id).accept(CBOR_TYPE).send());
+        assertCborError(401, 5002, get("/rbac/session").rbac(id).accept(CBOR_TYPE));
+        assertCborError(401, 5002, get("/rbac/session").accept(CBOR_TYPE));
+        assertCborError(401, 5002, put("/rbac/session").rbac("Test cboralice:FAIL").accept(CBOR_TYPE));
+        assertCborError(403, 5008, put("/rbac/session").rbac("Test cborbob:OTHER").accept(CBOR_TYPE));
+    }
+
+    @Test
+    void theAdminApiIsServedInCbor() throws Exception {
+        String admin = cached("cboradmin1", "ADMIN", "USER");
+        String reader = user("cborclients1");
+        assertStatus(200, get(DATA).rbac(reader).send());
+        CborSubscription subscription = subscribeCbor("/ws/v1/devices/DEV/Prop?selector=CPS.USER.CBORGROUP", reader);
+        try {
+            for (String path : new String[]{"/admin/api/me", "/admin/api/info", "/admin/api/sessions", "/admin/api/subscriptions",
+                    "/admin/api/subscriptions/groups", "/admin/api/clients"}) {
+                HttpResponse<byte[]> asCbor = get(path).rbac(admin).accept(PREFER_CBOR).send();
+                HttpResponse<byte[]> asJson = get(path).rbac(admin).send();
+                assertStatus(200, asCbor);
+                assertStatus(200, asJson);
+                JsonNode cbor = cbor(asCbor);
+                JsonNode json = jsonTree(asJson);
+                if (path.endsWith("/info")) {
+                    // uptime and counters move between the two calls
+                    assertEquals(keys(json), keys(cbor));
+                    assertEquals("USER", cbor.get("requiredRole").asString());
+                    assertTrue(cbor.get("startedAt").isString(), cbor.toString());
+                } else if (path.endsWith("/me")) {
+                    assertEquals(json, cbor);
+                    assertEquals("cboradmin1", cbor.get("user").asString());
+                } else {
+                    assertEquals(json.size(), cbor.size(), path);
+                    assertTrue(cbor.isArray(), path);
+                }
+            }
+            JsonNode subscriptions = CBOR.readTree(get("/admin/api/subscriptions").rbac(admin).accept(CBOR_TYPE).send().body());
+            JsonNode mine = null;
+            for (JsonNode candidate : subscriptions) {
+                if (candidate.get("user").asString().equals("cborclients1")) {
+                    mine = candidate;
+                }
+            }
+            assertNotNull(mine, subscriptions.toString());
+            assertEquals("CPS.USER.CBORGROUP", mine.get("selector").asString());
+            assertTrue(mine.get("openedAt").isString(), mine.toString());
+        } finally {
+            subscription.socket().abort();
+        }
+    }
+
+    @Test
+    void adminChangesAnswerInCborAndAdminErrorsAreCbor() throws Exception {
+        String admin = cached("cborpowers1", "ADMIN");
+        RbacSession victim = context.getBean(RbacSessionRegistry.class).register(TestSessions.of("cborvictim", "USER"));
+        assertStatus(204, delete("/admin/api/sessions/" + victim.handle()).rbac(admin).accept(CBOR_TYPE).send());
+        assertCborError(404, 5003, delete("/admin/api/sessions/unknown").rbac(admin).accept(CBOR_TYPE));
+        assertCborError(404, 5003, delete("/admin/api/users/cbornobody/sessions").rbac(admin).accept(CBOR_TYPE));
+        assertCborError(404, 5003, delete("/admin/api/subscriptions/unknown").rbac(admin).accept(CBOR_TYPE));
+        assertCborError(401, 5002, get("/admin/api/me").accept(CBOR_TYPE));
+        assertCborError(403, 5008, get("/admin/api/me").rbac(user("cbornotadmin")).accept(CBOR_TYPE));
+        assertCborError(404, 5003, get("/admin/api/nothing").rbac(admin).accept(CBOR_TYPE));
+    }
+
+    @Test
+    void theAdminApiAndTheRbacSessionStayJsonWithoutAnAcceptHeader() throws Exception {
+        String admin = cached("cbordefault1", "ADMIN", "USER");
+        for (String path : new String[]{"/admin/api/me", "/admin/api/info", "/admin/api/sessions", "/rbac/session"}) {
+            for (String accept : new String[]{null, "*/*", "application/json"}) {
+                Call call = get(path).rbac(admin);
+                HttpResponse<byte[]> response = (accept == null ? call : call.accept(accept)).send();
+                assertStatus(200, response);
+                assertNotNull(jsonTree(response), path);
+            }
+        }
+        assertError(404, 5003, delete("/admin/api/sessions/unknown").rbac(admin));
     }
 }
