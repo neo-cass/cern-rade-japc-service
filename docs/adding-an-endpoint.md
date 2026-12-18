@@ -54,8 +54,8 @@ public ResponseEntity<NamedValue> get(@PathVariable("device") String device, ...
 
 - Get the caller with `RbacAuthentication.required()`.
 - Return a value object, not bytes. For a device value return `NamedValue` (encoded by whichever format the client
-  asked for). For JSON-only data, as in the admin API, return a record.
-- Take a device value in the body as `ParameterValue` (JSON) or `LabVIEWBody` (LabVIEW).
+  asked for). For data that is not a device value, as in the admin API, return a record: it is written as JSON or CBOR, whichever `Accept` asks for.
+- Take a device value in the body as `ParameterValue` (JSON or CBOR) or `LabVIEWBody` (LabVIEW).
 
 ### 4. A new error
 

@@ -14,7 +14,7 @@ import java.util.List;
  * The supported formats, and which one a request or a WebSocket handshake uses. The first is the default.
  */
 public final class Formats {
-    public static final List<Format> ALL = List.of(new JSONFormat(), new LabVIEWFormat());
+    public static final List<Format> ALL = List.of(new JSONFormat(), new LabVIEWFormat(), new CBORFormat());
 
     private Formats() {
     }

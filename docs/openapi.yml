@@ -12,9 +12,23 @@ info:
     |---|---|
     | `application/json` | japc-json typed value (see `Value`). Default when `Accept` is absent or `*/*`. |
     | `application/labview-variant` | LabVIEW flattened data (see `LabVIEWData`), described by the `Lv-Type-Descriptor` header (see `LvTypeDescriptor`). |
+    | `application/cbor` | CBOR (RFC 8949): the same document as `application/json`, with primitive arrays as RFC 8746 typed arrays. Device, timing, RBAC session and admin routes. |
 
-    The response format is selected with `Accept`, the request body format with `Content-Type`.
+    The response format is selected with `Accept`, the request body format with `Content-Type`. A client that prefers CBOR sends `Accept: application/cbor, application/json;q=0.9`.
     Errors are in the format selected by `Accept`; if `Accept` is absent or `*/*`, in the format of the request body, or JSON if the body has none (see `Error`).
+
+    CBOR documents have the shape of the JSON ones: the same `@type` names, fields and error keys. Primitive arrays are RFC 8746 typed arrays: a tag over a byte string of little-endian elements.
+    Byte arrays (`byte_array_value`) are held as 16-bit integers by japc-json and use tag 77, like `short_array_value`. Boolean, string and enum arrays are plain CBOR arrays.
+    A request body may be CBOR too: a plain CBOR array of numbers is accepted wherever a typed array is.
+    Every route that answers `application/json` also answers `application/cbor` with the same schema (device, timing, RBAC session and admin). The route descriptions show `application/cbor` for `/devices`, `/timing/domains`, `GET /rbac/session` and `/admin/api/me` only, as examples.
+
+    | Array value | CBOR tag | Element |
+    |---|---|---|
+    | `byte_array_value`, `short_array_value` | 77 | signed 16-bit integer, little-endian |
+    | `int_array_value` | 78 | signed 32-bit integer, little-endian |
+    | `long_array_value` | 79 | signed 64-bit integer, little-endian |
+    | `float_array_value` | 85 | IEEE 754 binary32, little-endian |
+    | `double_array_value` | 86 | IEEE 754 binary64, little-endian |
 
     Examples:
     ```
@@ -50,14 +64,14 @@ tags:
     description: Access by device in the path. Property and fields are taken from `Lv-Type-Descriptor`.
   - name: Timing
     description: |
-      The timing system, read through timing-client, under `/timing`. JSON only: a request for another format gets 406.
+      The timing system, read through timing-client, under `/timing`. JSON or CBOR: a request for another format gets 406.
       Live events are subscribed to over WebSocket, see the [WebSocket API](/docs/websocket). End-cycle and start-basic-period
       events have no listener: subscribe to the devices that `/domains/{domain}/xtims` names instead.
       A value that timing-client reports as an exception is a 502 error. The timing REST API itself is not proxied.
   - name: Admin
     description: |
       Admin API at `/admin/api`, used by the [admin panel](/admin). Needs the admin RBAC role, from the `Rbac` header
-      (`Cached` or `Token`: no login with credentials here) or from the panel's CERN SSO login. JSON only.
+      (`Cached` or `Token`: no login with credentials here) or from the panel's CERN SSO login. JSON or CBOR.
 paths:
   /devices/{device}/{property}:
     parameters:
@@ -209,6 +223,11 @@ paths:
           description: The timing domains.
           content:
             application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TimingDomain'
+            application/cbor:
               schema:
                 type: array
                 items:
@@ -549,6 +568,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SessionInfo'
+            application/cbor:
+              schema:
+                $ref: '#/components/schemas/SessionInfo'
         4XX:
           $ref: '#/components/responses/Error'
         5XX:
@@ -584,6 +606,9 @@ paths:
           description: User, login type and RBAC roles.
           content:
             application/json:
+              schema:
+                $ref: '#/components/schemas/AdminMe'
+            application/cbor:
               schema:
                 $ref: '#/components/schemas/AdminMe'
         4XX:
@@ -896,6 +921,9 @@ components:
             current:
               '@type': double_value
               value: 1.5
+        application/cbor:
+          schema:
+            $ref: '#/components/schemas/Value'
         application/labview-variant:
           schema:
             $ref: '#/components/schemas/LabVIEWData'
@@ -908,6 +936,9 @@ components:
           example:
             '@type': double_value
             value: 1.5
+        application/cbor:
+          schema:
+            $ref: '#/components/schemas/Value'
         application/labview-variant:
           schema:
             $ref: '#/components/schemas/LabVIEWData'
@@ -941,6 +972,9 @@ components:
               value:
                 '@type': double_value
                 value: 1.5
+        application/cbor:
+          schema:
+            $ref: '#/components/schemas/Value'
         application/labview-variant:
           schema:
             $ref: '#/components/schemas/LabVIEWData'
@@ -952,11 +986,14 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+        application/cbor:
+          schema:
+            $ref: '#/components/schemas/Error'
     Error:
       description: |
         Error in the negotiated format (see `Error`, `LabVIEWError`).
 
-        `code` is the same in the JSON body and in the LabVIEW error cluster.
+        `code` is the same in the JSON body, the CBOR map and the LabVIEW error cluster.
 
         | HTTP status | `code` | Cause |
         |---|---|---|
@@ -969,7 +1006,7 @@ components:
         | 404 | 5000 | Device or property not found, or no data for the selector |
         | 404 | 5003 | Unknown route, unknown timing domain or field, or unknown session handle, user or subscription id in the admin API |
         | 405 | 5003 | Method not supported by the route |
-        | 406 | 5003 | `Accept` allows no format the route offers, e.g. LabVIEW on a `/timing` route |
+        | 406 | 5003 | `Accept` allows no format the route offers, e.g. LabVIEW on a `/timing` route or `/admin/api` route |
         | 413 | 5003 | Request body larger than the service accepts (64 MiB unless configured otherwise) |
         | 415 | 5003 | `Content-Type` not supported by the route |
         | 429 | 5005 | Rate limit of the RBAC user exceeded: requests per second (wait `Retry-After` seconds) or open subscriptions. On `PUT /rbac/session`, or on any call with `Rbac: Token`: too many failed logins or `Token` requests from the client's address (wait `Retry-After` seconds) |
@@ -989,6 +1026,9 @@ components:
             $ref: '#/components/schemas/LvTypeDescriptor'
       content:
         application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+        application/cbor:
           schema:
             $ref: '#/components/schemas/Error'
         application/labview-variant:

@@ -7,9 +7,11 @@ info:
     Device parameters are FESA, LSA and InCA devices alike, all on the `/devices` channels.
 
     Connection:
-    1. Open a WebSocket to a channel address. Select the format with `Sec-WebSocket-Protocol`: `json` (default when absent) or `labview-variant`. Timing channels are `json` only: `labview-variant` is refused with 406. The first offered subprotocol that the service knows is the one used, so an offer of `labview-variant, json` is refused with 406 too.
+    1. Open a WebSocket to a channel address. Select the format with `Sec-WebSocket-Protocol`: `json` (default when absent), `cbor` or `labview-variant`. Timing channels are `json` or `cbor`: `labview-variant` is refused with 406. The first offered subprotocol that the service knows is the one used, so an offer of `labview-variant, json` is refused with 406 too.
     2. The handshake fails with an HTTP error response, encoded as in the [REST API](/docs/rest), if there is no valid RBAC login (401, error `5002`), the user lacks the required role (403, error `5008`), the path is not recognized, or names an unknown timing domain or event (404), no offered subprotocol is known (400), RBAC does not allow the user to subscribe to the device and property (403, error `5006`), the device refuses the service account the subscription runs under (403, error `5007`), the RBAC server cannot be reached (503, error `5009`), the service account cannot log in to RBAC (500, error `5004`), the RBAC user exceeds its rate limit (429 with `Retry-After`, the seconds to wait) or its open subscription limit (429), the parameter cannot be subscribed or no first value arrives within 5 s. An `Origin` header other than the service's own is refused with 403 and no body.
     3. The first message is the current value. Each further update is one message. Every data message names the cycle `selector` it was acquired for, so one connection can carry the updates of several users (wildcard selector).
+    3a. With `cbor`, every message is a binary frame holding one CBOR (RFC 8949) map with the keys of the JSON message. Values have the shape of the JSON ones; primitive arrays are RFC 8746 typed arrays, with the tags and the byte-array rule given in the [REST API](/docs/rest).
+
     4. Device errors are sent as error messages and the subscription continues. Fatal errors close the connection with a close code and the error message as reason (at most 123 bytes).
 
     | Code | Name | Handshake HTTP status | Close code | Meaning |
@@ -108,6 +110,10 @@ channels:
         $ref: '#/components/messages/jsonData'
       jsonError:
         $ref: '#/components/messages/jsonError'
+      cborData:
+        $ref: '#/components/messages/cborData'
+      cborError:
+        $ref: '#/components/messages/cborError'
       labviewData:
         $ref: '#/components/messages/labviewData'
       labviewError:
@@ -129,6 +135,10 @@ channels:
         $ref: '#/components/messages/jsonData'
       jsonError:
         $ref: '#/components/messages/jsonError'
+      cborData:
+        $ref: '#/components/messages/cborData'
+      cborError:
+        $ref: '#/components/messages/cborError'
       labviewData:
         $ref: '#/components/messages/labviewData'
       labviewError:
@@ -147,6 +157,10 @@ channels:
         $ref: '#/components/messages/timingData'
       jsonError:
         $ref: '#/components/messages/jsonError'
+      timingCborData:
+        $ref: '#/components/messages/timingCborData'
+      cborError:
+        $ref: '#/components/messages/cborError'
   timingAcquisitionReady:
     address: /timing/domains/{domain}/acquisition-ready
     title: Timing acquisition ready
@@ -159,6 +173,10 @@ channels:
         $ref: '#/components/messages/timingData'
       jsonError:
         $ref: '#/components/messages/jsonError'
+      timingCborData:
+        $ref: '#/components/messages/timingCborData'
+      cborError:
+        $ref: '#/components/messages/cborError'
   timingActiveUsers:
     address: /timing/domains/{domain}/active-users
     title: Timing active users
@@ -171,6 +189,10 @@ channels:
         $ref: '#/components/messages/timingData'
       jsonError:
         $ref: '#/components/messages/jsonError'
+      timingCborData:
+        $ref: '#/components/messages/timingCborData'
+      cborError:
+        $ref: '#/components/messages/cborError'
   timingSupercycle:
     address: /timing/domains/{domain}/supercycle
     title: Timing supercycle
@@ -183,6 +205,10 @@ channels:
         $ref: '#/components/messages/timingData'
       jsonError:
         $ref: '#/components/messages/jsonError'
+      timingCborData:
+        $ref: '#/components/messages/timingCborData'
+      cborError:
+        $ref: '#/components/messages/cborError'
   timingLsaCycles:
     address: /timing/domains/{domain}/lsa-cycles
     title: Timing LSA cycles
@@ -195,6 +221,10 @@ channels:
         $ref: '#/components/messages/timingData'
       jsonError:
         $ref: '#/components/messages/jsonError'
+      timingCborData:
+        $ref: '#/components/messages/timingCborData'
+      cborError:
+        $ref: '#/components/messages/cborError'
   labviewDescriptor:
     address: /devices/{device}
     title: LabVIEW descriptor
@@ -355,7 +385,7 @@ components:
       title: Timing data
       contentType: application/json
       description: |
-        Text frame, `json` only. The envelope of a JSON device data frame; `selector` is the name of the cycle the event belongs to.
+        Text frame. Subprotocol `json`. The envelope of a JSON device data frame; `selector` is the name of the cycle the event belongs to.
         Stamps are nanoseconds since the epoch. One listener per domain and event is shared by all clients, and a client that joins gets the last value at once.
         A timing value that holds an exception is sent as an error message and the subscription continues. Timing connections count toward the limit of open subscriptions per user.
       payload:
@@ -380,6 +410,32 @@ components:
             acqStamp: 1761742800000000000
             cycleStamp: 1761742799900000000
             value: [LHC1, SFTPRO1]
+    timingCborData:
+      name: data
+      title: Timing CBOR data
+      contentType: application/cbor
+      description: Binary frame. Subprotocol `cbor`. The CBOR map of the same keys as `timingData`, with the same `value`.
+      payload:
+        type: string
+        format: binary
+    cborData:
+      name: data
+      title: CBOR data
+      contentType: application/cbor
+      description: |
+        Binary frame. Subprotocol `cbor`. One CBOR map with the keys of `jsonData` (`type`, `selector`, `acqStamp`, `cycleStamp`, `value`), where `value` has the shape of the REST API `Value` schema.
+        Primitive arrays in `value` are RFC 8746 typed arrays (see the [REST API](/docs/rest)).
+      payload:
+        type: string
+        format: binary
+    cborError:
+      name: error
+      title: CBOR error
+      contentType: application/cbor
+      description: Binary frame. Subprotocol `cbor`. One CBOR map with the keys of `jsonError`. Non-fatal.
+      payload:
+        type: string
+        format: binary
     jsonData:
       name: data
       title: JSON data
@@ -518,7 +574,7 @@ components:
       examples: ['current,voltage']
     subprotocol:
       type: string
-      enum: [json, labview-variant]
+      enum: [json, cbor, labview-variant]
       default: json
       description: Message format. `400` if no offered subprotocol is supported.
     LvTypeDescriptor:

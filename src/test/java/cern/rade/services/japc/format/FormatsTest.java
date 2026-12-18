@@ -56,6 +56,34 @@ class FormatsTest {
     }
 
     @Test
+    void acceptCborGetsCbor() {
+        assertInstanceOf(CBORFormat.class, Formats.negotiate(request("application/cbor", null)));
+    }
+
+    @Test
+    void acceptOrderAndQualityPickBetweenCborAndJson() {
+        assertInstanceOf(CBORFormat.class, Formats.negotiate(request("application/cbor, application/json;q=0.9", null)));
+        assertInstanceOf(JSONFormat.class, Formats.negotiate(request("application/json, application/cbor;q=0.9", null)));
+        assertInstanceOf(JSONFormat.class, Formats.negotiate(request("application/cbor;q=0.1, application/json", null)));
+        assertInstanceOf(CBORFormat.class, Formats.negotiate(request("application/json;q=0, application/cbor", null)));
+    }
+
+    @Test
+    void acceptAnythingStaysJsonAndCborRequestBodyGetsCbor() {
+        assertInstanceOf(JSONFormat.class, Formats.negotiate(request("*/*", null)));
+        assertInstanceOf(JSONFormat.class, Formats.negotiate(request("application/*", null)));
+        assertInstanceOf(CBORFormat.class, Formats.negotiate(request("*/*", "application/cbor")));
+        assertInstanceOf(CBORFormat.class, Formats.negotiate(request(null, "application/cbor")));
+        assertInstanceOf(JSONFormat.class, Formats.negotiate(request("application/json", "application/cbor")));
+    }
+
+    @Test
+    void jsonIsStillFirst() {
+        assertInstanceOf(JSONFormat.class, Formats.preferred());
+        assertEquals(java.util.List.of("json", "labview-variant", "cbor"), Formats.subprotocols());
+    }
+
+    @Test
     void handshakeWithoutSubprotocolGetsJson() {
         assertInstanceOf(JSONFormat.class, Formats.forHandshake(new HttpHeaders()));
     }
@@ -64,6 +92,14 @@ class FormatsTest {
     void handshakeSubprotocolPicksTheFormat() {
         assertInstanceOf(LabVIEWFormat.class, Formats.forHandshake(protocols("labview-variant")));
         assertEquals("json", Formats.forHandshake(protocols("json")).subprotocol());
+        assertInstanceOf(CBORFormat.class, Formats.forHandshake(protocols("cbor")));
+    }
+
+    @Test
+    void handshakeTakesTheFirstOfferedSubprotocolTheServiceKnows() {
+        assertInstanceOf(CBORFormat.class, Formats.forHandshake(protocols("cbor, json")));
+        assertInstanceOf(JSONFormat.class, Formats.forHandshake(protocols("json, cbor")));
+        assertInstanceOf(CBORFormat.class, Formats.forHandshake(protocols("xml, cbor")));
     }
 
     @Test

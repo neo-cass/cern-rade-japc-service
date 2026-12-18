@@ -22,7 +22,7 @@ All under `cern.rade.services.japc`. One package per feature; a feature owns its
 | `timing` | The timing system through timing-client: REST reads and WebSocket events, one encoder per format. | `TimingEndpoint`, `TimingConnection`, `TimingListeners`, `TimingGateway` |
 | `security` | Filter chains, `Rbac` header authentication, `/rbac/session`, SSO for the admin panel. | `SecurityConfiguration`, `RbacHeaderFilter` |
 | `rbac` | RBAC sessions, login schemes, the gateway to the CERN RBAC libraries. | `RbacSession`, `RbacLoginService`, `RbacGateway` |
-| `format` | Wire formats (JSON, LabVIEW), content negotiation, the global exception handler. | `Format`, `Formats`, `ErrorHandler` |
+| `format` | Wire formats (JSON, LabVIEW, CBOR), content negotiation, the global exception handler. | `Format`, `Formats`, `ErrorHandler` |
 | `error` | Error codes, HTTP status mapping, error logging. | `ErrorCode`, `ErrorLog` |
 | `ratelimit` | Per-user request and subscription limits. | `RateLimiter` |
 | `stats` | Request metrics and log, gauges. | `RequestInterceptor`, `RequestMetrics` |
@@ -40,7 +40,7 @@ creates JAPC parameters.
    missing role ends here with 401 or 403, written by `SecurityErrorWriter` in the client's format.
 2. **Rate limit and metrics** (`RequestInterceptor`). One token bucket per RBAC user, for GET and PUT under `/api/**`
    only; over the limit gives 429.
-3. **Controller** (`ParameterEndpoint`). Spring's message converters (`JSONConverter`, `LabVIEWConverter`) decode the
+3. **Controller** (`ParameterEndpoint`). Spring's message converters (`JSONConverter`, `CBORConverter`, `LabVIEWConverter`) decode the
    body. The controller builds a `ParameterAddress`, which rejects malformed names.
 4. **Service** (`ParameterService`). Creates the JAPC parameter and runs the call inside `RbacSession.callAs`, which
    puts the session's token where the JAPC libraries look for it, for the duration of the call.
@@ -91,7 +91,7 @@ Paths not listed as public or matched above are denied.
 | JAPC, CMW RDA3 (`cern.japc`, `cern.cmw`) | Device access | Versions pinned in `build.gradle.kts`. |
 | JAPC CCS (`japc-svc-ccs`), CCDB | Value descriptors of device parameters | Enabled in `ParameterProvider`. Without them RDA3 enums and enum sets arrive as plain integers and LabVIEW cannot encode or decode them. |
 | RBAC client (`cern.accsoft.security`) | Login, token validation and renewal | Only through `RbacGateway`. |
-| rade-codec, rade common (`cern.rade.services`) | JSON and LabVIEW encoding | Sibling projects, released separately. |
+| rade-codec, rade common (`cern.rade.services`) | JSON, CBOR and LabVIEW encoding | Sibling projects, released separately. |
 | Spring Boot (web MVC, WebSocket, security, OAuth2 client, actuator, OpenTelemetry) | Framework | |
 | bucket4j | Rate limiting | |
 | springdoc | Serves Swagger UI for `docs/openapi.yml` | The specification is hand-written, not generated. |

@@ -19,12 +19,13 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.socket.WebSocketMessage;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
- * One wire format (JSON or LabVIEW): its media type, WebSocket subprotocol, converter, and how it encodes errors and
+ * One wire format (JSON, LabVIEW or CBOR): its media type, WebSocket subprotocol, converter, and how it encodes errors and
  * subscription frames.
  */
 public abstract class Format {
@@ -53,6 +54,24 @@ public abstract class Format {
 
     protected HttpHeaders errorHeaders() throws CodecException {
         return new HttpHeaders();
+    }
+
+    /**
+     * The fields of an error body or frame, shared by the formats that write them as a map.
+     *
+     * @param type "error" for a frame, null for a body
+     */
+    protected static Map<String, Object> errorMap(String type, ErrorCode code, String origin, String message) {
+        Map<String, Object> error = new LinkedHashMap<>();
+        if (type != null) {
+            error.put("type", type);
+        }
+        error.put("status", true);
+        error.put("code", code.value());
+        error.put("name", code.name());
+        error.put("source", "rade-japc " + origin);
+        error.put("message", message);
+        return error;
     }
 
     protected abstract byte[] encodeError(ErrorCode code, String origin, String message) throws CodecException;
